@@ -2,7 +2,6 @@
 name = "agentic-lake-encroachment"
 version = "0.1.0"
 description = "Agentic Lake Encroachment Detection Using Siamese Networks and Satellite Imagery (21CSP302L)"
-readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
     "earthengine-api>=1.0.0",
