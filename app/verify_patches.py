@@ -14,7 +14,7 @@ import re
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any, Iterable, Mapping, Sequence
 
 import pandas as pd
 
@@ -40,6 +40,41 @@ LABEL_BUTTON_SPECS: tuple[tuple[str, str], ...] = (
     ("3: construction", "construction"),
     ("discard", "discard"),
 )
+
+HIGHRES_VIEW_MODES: tuple[tuple[str, str], ...] = (
+    ("tight", "Tight Patch (+150 m)"),
+    ("context", "Wider Context (+350 m)"),
+    ("overview", "Whole Lake Overview"),
+)
+HIGHRES_VIEW_MODE_LABELS: dict[str, str] = dict(HIGHRES_VIEW_MODES)
+
+QUALITY_FLAG_SPECS: tuple[tuple[str, str], ...] = (
+    (
+        "incorrect_boundary",
+        "Incorrect lake boundary (wrong/shifted cyan polygon)",
+    ),
+    (
+        "incomplete_waterbody_coverage",
+        "No full waterbody coverage (boundary misses part of lake)",
+    ),
+    (
+        "not_a_waterbody",
+        "Not a waterbody (urban block, fishpond/aquaculture, dry field)",
+    ),
+    (
+        "pre_existing_buildings",
+        "Pre-existing buildings (already built before t1)",
+    ),
+    (
+        "cloudy_or_artifact",
+        "Cloudy / haze / shadow / imagery artifact",
+    ),
+    (
+        "borderline_mud_vs_fill",
+        "Borderline dry mud vs. soil fill (needs joint review)",
+    ),
+)
+VALID_QUALITY_FLAGS: tuple[str, ...] = tuple(k for k, _ in QUALITY_FLAG_SPECS)
 
 CANDIDATE_REQUIRED_COLUMNS: tuple[str, ...] = (
     "pair_id",
@@ -77,9 +112,14 @@ LABEL_COLUMNS: tuple[str, ...] = (
     "t3_year",
     "auto_class",
     "human_label",
+    "quality_flags",
     "notes",
     "annotator",
     "timestamp_utc",
+)
+
+LEGACY_LABEL_COLUMNS: tuple[str, ...] = tuple(
+    col for col in LABEL_COLUMNS if col != "quality_flags"
 )
 
 _PREFERRED_RUN_ORDER: tuple[str, ...] = ("pilot", "full")
@@ -92,6 +132,120 @@ def get_runtime_paths() -> tuple[Path, Path, Path]:
     labels_dir = Path(os.environ.get("VERIFY_LABELS_ROOT", str(DEFAULT_LABELS_DIR)))
     rubric_path = Path(os.environ.get("VERIFY_RUBRIC_PATH", str(DEFAULT_RUBRIC_PATH)))
     return patches_dir, labels_dir, rubric_path
+
+
+def is_highres_disabled_by_env() -> bool:
+    """Return True when VERIFY_DISABLE_HIGHRES disables Wayback imagery by default."""
+    val = os.environ.get("VERIFY_DISABLE_HIGHRES", "").strip().lower()
+    return val in {"1", "true", "yes", "on"}
+
+
+def _is_na_scalar(value: Any) -> bool:
+    if isinstance(value, (str, bytes, list, tuple, set, dict, pd.Series, pd.Index)):
+        return False
+    try:
+        res = pd.isna(value)
+    except (TypeError, ValueError):
+        return False
+    return bool(res) if not hasattr(res, "__iter__") else False
+
+
+def serialize_quality_flags(
+    flags: Sequence[str] | Iterable[str] | None,
+) -> str:
+    """Validate, deduplicate, alphabetically sort, and ';'-join quality flags."""
+    if flags is None or _is_na_scalar(flags):
+        return ""
+    if isinstance(flags, str):
+        raw_tokens: Iterable[Any] = flags.split(";")
+    else:
+        raw_tokens = flags
+
+    valid_set = set(VALID_QUALITY_FLAGS)
+    unique_flags: set[str] = set()
+    invalid: list[str] = []
+    for item in raw_tokens:
+        if item is None or _is_na_scalar(item):
+            continue
+        token = str(item).strip()
+        if not token:
+            continue
+        if token not in valid_set:
+            invalid.append(token)
+        else:
+            unique_flags.add(token)
+
+    if invalid:
+        bad_list = ", ".join(sorted(set(invalid)))
+        raise ValueError(
+            f"Invalid quality flag(s): {bad_list}; "
+            f"expected subset of {VALID_QUALITY_FLAGS}."
+        )
+
+    return ";".join(sorted(unique_flags))
+
+
+def parse_quality_flags(raw: Any) -> list[str]:
+    """Parse a serialized quality_flags value into a deduplicated list of flag IDs."""
+    if raw is None or _is_na_scalar(raw):
+        return []
+    if isinstance(raw, str):
+        tokens: Iterable[Any] = raw.split(";")
+    elif isinstance(raw, Iterable):
+        tokens = raw
+    else:
+        tokens = str(raw).split(";")
+
+    parsed: list[str] = []
+    seen: set[str] = set()
+    for token in tokens:
+        if token is None or _is_na_scalar(token):
+            continue
+        item = str(token).strip()
+        if item and item not in seen:
+            seen.add(item)
+            parsed.append(item)
+    return parsed
+
+
+def format_highres_caption(
+    meta: Mapping[str, Any] | None,
+    view_mode: str,
+) -> str:
+    """Format a crisp Wayback imagery caption with release dates and lag reminder."""
+    mode_label = HIGHRES_VIEW_MODE_LABELS.get(view_mode, view_mode)
+    parts: list[str] = [f"Esri World Imagery Wayback ({mode_label})"]
+
+    if isinstance(meta, Mapping):
+        release_dates = meta.get("release_dates")
+        years = meta.get("years")
+        date_tokens: list[str] = []
+        if isinstance(release_dates, Mapping):
+            for yr, dt in release_dates.items():
+                date_tokens.append(f"{yr}: {dt}")
+        elif isinstance(release_dates, (list, tuple)):
+            if isinstance(years, (list, tuple)) and len(years) == len(release_dates):
+                for yr, dt in zip(years, release_dates):
+                    date_tokens.append(f"{yr}: {dt}")
+            else:
+                date_tokens.extend(
+                    str(dt).strip() for dt in release_dates if str(dt).strip()
+                )
+        elif isinstance(release_dates, str) and release_dates.strip():
+            date_tokens.append(release_dates.strip())
+
+        if date_tokens:
+            parts.append("Wayback releases: " + " | ".join(date_tokens))
+
+        zoom = meta.get("zoom")
+        if zoom is not None:
+            parts.append(f"z{zoom}")
+
+    parts.append(
+        "Note: Wayback release dates can slightly lag Sentinel-2 capture dates; "
+        "cross-check both and Google Earth when borderline."
+    )
+    return " — ".join(parts)
 
 
 def sanitize_run_name(name: str) -> str:
@@ -189,7 +343,11 @@ def empty_labels_df() -> pd.DataFrame:
 
 
 def load_labels(label_path: str | Path) -> pd.DataFrame:
-    """Load an annotator's label CSV if it exists, or return an empty DataFrame."""
+    """Load an annotator's label CSV if it exists, or return an empty DataFrame.
+
+    Backwards-compatible with legacy 11-column CSVs missing `quality_flags`
+    (automatically populates `quality_flags = ""`).
+    """
     path = Path(label_path)
     if not path.is_file() or path.stat().st_size == 0:
         return empty_labels_df()
@@ -202,12 +360,16 @@ def load_labels(label_path: str | Path) -> pd.DataFrame:
             "split": str,
             "auto_class": str,
             "human_label": str,
+            "quality_flags": str,
             "notes": str,
             "annotator": str,
             "timestamp_utc": str,
         },
         keep_default_na=False,
     )
+    if "quality_flags" not in df.columns:
+        df["quality_flags"] = ""
+
     missing = [col for col in LABEL_COLUMNS if col not in df.columns]
     if missing:
         raise ValueError(
@@ -217,6 +379,7 @@ def load_labels(label_path: str | Path) -> pd.DataFrame:
     df = df.loc[:, list(LABEL_COLUMNS)].copy()
     if not df.empty:
         df["pair_id"] = df["pair_id"].astype(str)
+        df["quality_flags"] = df["quality_flags"].fillna("").astype(str).str.strip()
         df["notes"] = df["notes"].fillna("").astype(str)
         df = df.drop_duplicates(subset=["pair_id"], keep="last").reset_index(drop=True)
     return df
@@ -227,15 +390,24 @@ def save_labels_atomic(labels_df: pd.DataFrame, label_path: str | Path) -> Path:
     path = Path(label_path)
     path.parent.mkdir(parents=True, exist_ok=True)
 
-    missing = [col for col in LABEL_COLUMNS if col not in labels_df.columns]
+    working = labels_df.copy()
+    if "quality_flags" not in working.columns and all(
+        col in working.columns for col in LEGACY_LABEL_COLUMNS
+    ):
+        working["quality_flags"] = ""
+
+    missing = [col for col in LABEL_COLUMNS if col not in working.columns]
     if missing:
         raise ValueError(
             f"Cannot save labels; missing required columns: {', '.join(missing)}"
         )
 
-    out_df = labels_df.loc[:, list(LABEL_COLUMNS)].copy()
+    out_df = working.loc[:, list(LABEL_COLUMNS)].copy()
     if not out_df.empty:
         out_df["pair_id"] = out_df["pair_id"].astype(str)
+        out_df["quality_flags"] = (
+            out_df["quality_flags"].fillna("").astype(str).str.strip()
+        )
         out_df["notes"] = out_df["notes"].fillna("").astype(str)
         out_df = out_df.drop_duplicates(subset=["pair_id"], keep="last").reset_index(
             drop=True
@@ -275,8 +447,9 @@ def upsert_label(
     annotator: str,
     notes: str = "",
     timestamp_utc: str | None = None,
+    quality_flags: Sequence[str] | Iterable[str] | str | None = None,
 ) -> pd.DataFrame:
-    """Upsert a single human label by pair_id and atomically persist to CSV."""
+    """Upsert a single human label and optional quality flags by pair_id atomically."""
     if human_label not in VALID_HUMAN_LABELS:
         raise ValueError(
             f"Invalid human_label {human_label!r}; expected one of {VALID_HUMAN_LABELS}."
@@ -292,6 +465,7 @@ def upsert_label(
 
     ts = timestamp_utc or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     clean_notes = "" if notes is None or pd.isna(notes) else str(notes).strip()
+    serialized_flags = serialize_quality_flags(quality_flags)
 
     record: dict[str, Any] = {
         "pair_id": pair_id,
@@ -302,6 +476,7 @@ def upsert_label(
         "t3_year": int(candidate_row["t3_year"]),
         "auto_class": str(candidate_row["auto_class"]),
         "human_label": human_label,
+        "quality_flags": serialized_flags,
         "notes": clean_notes,
         "annotator": annotator,
         "timestamp_utc": ts,
@@ -338,12 +513,24 @@ def filter_candidates(
     split: str = "all",
     lake_id: str = "all",
     auto_class: str = "all",
+    flagged_only: bool = False,
     sort_by_score_desc: bool = True,
 ) -> pd.DataFrame:
     """Filter candidate patches for the active annotator and sort deterministically."""
     df = candidates_df.copy()
 
-    if unlabelled_only and not labels_df.empty:
+    if flagged_only:
+        if labels_df.empty or "quality_flags" not in labels_df.columns:
+            flagged_ids: set[str] = set()
+        else:
+            dedup = labels_df.drop_duplicates(subset=["pair_id"], keep="last")
+            flagged_ids = {
+                str(pid)
+                for pid, raw_flags in zip(dedup["pair_id"], dedup["quality_flags"])
+                if parse_quality_flags(raw_flags)
+            }
+        df = df.loc[df["pair_id"].astype(str).isin(flagged_ids)]
+    elif unlabelled_only and not labels_df.empty:
         labelled_ids = set(labels_df["pair_id"].astype(str))
         df = df.loc[~df["pair_id"].astype(str).isin(labelled_ids)]
 
@@ -372,7 +559,7 @@ def compute_label_summary(
     candidates_df: pd.DataFrame,
     labels_df: pd.DataFrame,
 ) -> dict[str, Any]:
-    """Compute progress and per-class label counts for the active annotator only."""
+    """Compute progress, class counts, and flag counts for the active annotator only."""
     total = int(len(candidates_df))
     candidate_ids = set(candidates_df["pair_id"].astype(str)) if total > 0 else set()
 
@@ -385,10 +572,22 @@ def compute_label_summary(
 
     labelled = int(len(matched))
     class_counts: dict[str, int] = {lbl: 0 for lbl in VALID_HUMAN_LABELS}
+    flag_counts: dict[str, int] = {flag_id: 0 for flag_id in VALID_QUALITY_FLAGS}
+    flagged_count = 0
+
     if not matched.empty:
         counts = matched["human_label"].astype(str).value_counts()
         for lbl in VALID_HUMAN_LABELS:
             class_counts[lbl] = int(counts.get(lbl, 0))
+
+        if "quality_flags" in matched.columns:
+            for raw_flags in matched["quality_flags"]:
+                parsed = parse_quality_flags(raw_flags)
+                if parsed:
+                    flagged_count += 1
+                    for flag_id in parsed:
+                        if flag_id in flag_counts:
+                            flag_counts[flag_id] += 1
 
     progress_frac = (labelled / total) if total > 0 else 0.0
     return {
@@ -397,6 +596,8 @@ def compute_label_summary(
         "unlabelled_count": max(0, total - labelled),
         "progress_frac": progress_frac,
         "class_counts": class_counts,
+        "flagged_count": flagged_count,
+        "flag_counts": flag_counts,
     }
 
 
@@ -454,6 +655,36 @@ def main() -> None:
         page_title="Lake Encroachment — Patch Verification Clicker",
         layout="wide",
     )
+
+    @st.cache_data(show_spinner=False, max_entries=128)
+    def _cached_render_highres_strip(
+        pair_id: str,
+        boundaries_dir_str: str,
+        view_mode: str,
+        show_overlays: bool,
+        _candidate_row: dict[str, Any],
+    ) -> tuple[bytes, dict[str, Any]]:
+        from src.data import highres_imagery
+
+        return highres_imagery.render_highres_strip(
+            _candidate_row,
+            boundaries_dir_str,
+            view_mode=view_mode,
+            show_overlays=show_overlays,
+        )
+
+    @st.cache_data(show_spinner=False, max_entries=128)
+    def _cached_render_false_color_strip(
+        pair_id: str,
+        array_path_str: str,
+        _candidate_row: dict[str, Any],
+    ) -> bytes | None:
+        from src.data import highres_imagery
+
+        return highres_imagery.render_sentinel2_false_color_strip(
+            array_path_str,
+            _candidate_row,
+        )
 
     patches_dir, labels_dir, rubric_path = get_runtime_paths()
     detected_runs = discover_available_runs(patches_dir)
@@ -538,6 +769,13 @@ def main() -> None:
     ]
     st.sidebar.markdown("\n".join(count_lines))
 
+    st.sidebar.markdown(f"**Flagged Issues ({summary['flagged_count']} patches)**")
+    flag_count_lines = [
+        f"- `{flag_id}`: {summary['flag_counts'][flag_id]}"
+        for flag_id in VALID_QUALITY_FLAGS
+    ]
+    st.sidebar.markdown("\n".join(flag_count_lines))
+
     # Sidebar filters
     st.sidebar.divider()
     st.sidebar.subheader("Filters")
@@ -545,6 +783,15 @@ def main() -> None:
         "Unlabelled only",
         value=True,
         key="verify_unlabelled_only",
+    )
+    flagged_only = st.sidebar.checkbox(
+        "Flagged issues only",
+        value=False,
+        key="verify_flagged_only",
+        help=(
+            "Show patches you have saved with one or more boundary/quality flags "
+            "(overrides 'Unlabelled only')."
+        ),
     )
     split_filter = st.sidebar.selectbox(
         "Split",
@@ -587,6 +834,7 @@ def main() -> None:
         split=split_filter,
         lake_id=lake_filter,
         auto_class=auto_class_filter,
+        flagged_only=flagged_only,
         sort_by_score_desc=sort_by_score_desc,
     )
 
@@ -594,6 +842,7 @@ def main() -> None:
         str(candidates_path),
         annotator,
         unlabelled_only,
+        flagged_only,
         split_filter,
         lake_filter,
         auto_class_filter,
@@ -603,9 +852,15 @@ def main() -> None:
         st.session_state["verify_filter_sig"] = filter_signature
         st.session_state["verify_cursor"] = 0
 
+    flash_warning = st.session_state.pop("verify_flash_warning", None)
+    if flash_warning:
+        st.warning(str(flash_warning))
+
     total_filtered = len(filtered_df)
     if total_filtered == 0:
-        if unlabelled_only and summary["total_candidates"] > 0:
+        if flagged_only:
+            st.info(f"No patches flagged by `{annotator}` match the active filters.")
+        elif unlabelled_only and summary["total_candidates"] > 0:
             st.success(
                 "All patches matching the current filters have been labelled by "
                 f"`{annotator}`!"
@@ -619,17 +874,21 @@ def main() -> None:
     st.session_state["verify_cursor"] = cursor
 
     row = filtered_df.iloc[cursor]
+    row_dict = row.to_dict()
     pair_id = str(row["pair_id"])
     split_val = str(row["split"])
 
-    # Look up ONLY this annotator's prior label/notes for this pair_id
+    # Look up ONLY this annotator's prior label/flags/notes for this pair_id
     existing_label = ""
     existing_notes = ""
+    existing_flags: list[str] = []
     if not labels_df.empty:
         match = labels_df.loc[labels_df["pair_id"].astype(str) == pair_id]
         if not match.empty:
-            existing_label = str(match.iloc[-1]["human_label"])
-            existing_notes = str(match.iloc[-1]["notes"])
+            last_saved = match.iloc[-1]
+            existing_label = str(last_saved["human_label"])
+            existing_notes = str(last_saved["notes"])
+            existing_flags = parse_quality_flags(last_saved.get("quality_flags", ""))
 
     # Patch header
     header_left, header_right = st.columns([3, 1])
@@ -650,11 +909,17 @@ def main() -> None:
     if split_val == "test":
         st.info(
             "Held-out test lake (`split == test`): strict blind verification mode is "
-            "active — the other annotator's labels are never loaded or displayed."
+            "active — the other annotator's labels, notes, and flags are never loaded "
+            "or displayed."
         )
 
     if existing_label:
-        st.caption(f"Your saved label for this patch ({annotator}): `{existing_label}`")
+        flag_suffix = (
+            f" | Flags: `{', '.join(existing_flags)}`" if existing_flags else ""
+        )
+        st.caption(
+            f"Your saved label for this patch ({annotator}): `{existing_label}`{flag_suffix}"
+        )
 
     # Concise metric chips
     c1, c2, c3, c4, c5 = st.columns(5)
@@ -664,7 +929,89 @@ def main() -> None:
     c4.metric("DW built", format_metric_pct(row["dw_built_gain_frac"]))
     c5.metric("DW bare->water", format_metric_pct(row["dw_bare_t2_water_t3_frac"]))
 
-    # 4-panel preview PNG at full width (read bytes so Windows handles stay unlocked)
+    # FEATURE A: High-Res Historical Imagery (Esri World Imagery Wayback) ABOVE Sentinel-2
+    st.markdown("#### High-Res Historical Imagery (Esri World Imagery Wayback)")
+    hr_col_mode, hr_col_overlay, hr_col_enable = st.columns(
+        [3.2, 1.4, 1.4], vertical_alignment="bottom"
+    )
+    with hr_col_mode:
+        selected_view_mode = st.segmented_control(
+            "High-res view mode",
+            options=[code for code, _ in HIGHRES_VIEW_MODES],
+            default="tight",
+            required=True,
+            format_func=lambda code: HIGHRES_VIEW_MODE_LABELS[code],
+            key="highres_view_mode",
+        )
+        view_mode = (
+            selected_view_mode
+            if selected_view_mode in HIGHRES_VIEW_MODE_LABELS
+            else "tight"
+        )
+    with hr_col_overlay:
+        show_overlays = st.checkbox(
+            "Show lake boundary & patch box",
+            value=True,
+            key="highres_show_overlays",
+        )
+    with hr_col_enable:
+        enable_highres = st.checkbox(
+            "Enable High-Res Wayback imagery",
+            value=not is_highres_disabled_by_env(),
+            key="highres_enabled",
+        )
+
+    if enable_highres:
+        try:
+            from src.data import highres_imagery
+
+            boundaries_dir = highres_imagery.resolve_boundaries_dir(active_run_name)
+            if boundaries_dir is None:
+                st.warning(
+                    "Lake boundary GeoPackage not found for High-Res Wayback overlay. "
+                    "Continuing with Sentinel-2 preview below."
+                )
+            else:
+                highres_png, highres_meta = _cached_render_highres_strip(
+                    pair_id,
+                    str(boundaries_dir),
+                    view_mode,
+                    show_overlays,
+                    row_dict,
+                )
+                st.image(
+                    highres_png,
+                    caption=format_highres_caption(highres_meta, view_mode),
+                    width="stretch",
+                    alt=(
+                        f"High-resolution Esri Wayback imagery for {row['lake_name']} "
+                        f"({HIGHRES_VIEW_MODE_LABELS.get(view_mode, view_mode)})"
+                    ),
+                )
+                failed_tiles = (
+                    int(highres_meta.get("failed_tiles", 0))
+                    if isinstance(highres_meta, Mapping)
+                    else 0
+                )
+                if failed_tiles > 0:
+                    total_tiles = highres_meta.get("tiles_total", failed_tiles)
+                    st.warning(
+                        f"{failed_tiles} of {total_tiles} Wayback tile(s) could not be "
+                        "fetched; fallback tiles are shown where unavailable."
+                    )
+        except Exception as exc:
+            st.warning(
+                f"High-Res Wayback imagery unavailable ({exc}). "
+                "Continuing with Sentinel-2 preview below."
+            )
+    else:
+        st.caption(
+            "High-Res Wayback imagery is disabled (offline mode). "
+            "Check 'Enable High-Res Wayback imagery' above to load sub-meter imagery."
+        )
+
+    # Sentinel-2 10 m Preview Section (directly BELOW High-Res)
+    st.markdown("#### Sentinel-2 10 m Preview (RGB + NDWI Diff)")
     preview_file = resolve_preview_path(
         str(row["preview_path"]),
         candidates_csv_path=candidates_path,
@@ -674,9 +1021,43 @@ def main() -> None:
             preview_file.read_bytes(),
             caption=f"{pair_id} — {preview_file.name}",
             width="stretch",
+            alt=(
+                f"Sentinel-2 four-panel preview for {row['lake_name']} "
+                f"({int(row['t1_year'])} to {int(row['t2_year'])})"
+            ),
         )
     else:
         st.warning(f"Preview image not found: `{row['preview_path']}`")
+
+    show_false_color = st.checkbox(
+        "Show Sentinel-2 False-Color NIR (weeds = bright red)",
+        value=False,
+        key="s2_show_false_color",
+    )
+    if show_false_color:
+        try:
+            fc_png = _cached_render_false_color_strip(
+                pair_id,
+                str(row["array_path"]),
+                row_dict,
+            )
+            if fc_png is not None:
+                st.image(
+                    fc_png,
+                    caption=(
+                        f"{pair_id} — Sentinel-2 False-Color NIR (B8-B4-B3; "
+                        "weeds/vegetation glow bright red, open water appears dark)"
+                    ),
+                    width="stretch",
+                    alt=(
+                        f"Sentinel-2 false-color NIR strip for {row['lake_name']} "
+                        f"({int(row['t1_year'])} to {int(row['t2_year'])})"
+                    ),
+                )
+            else:
+                st.caption("False-color NIR requires local .npz arrays (optional).")
+        except Exception as exc:
+            st.warning(f"Sentinel-2 False-Color NIR unavailable ({exc}).")
 
     # Prominent Google Earth historical imagery link button
     ge_url = str(row["google_earth_url"]).strip()
@@ -699,7 +1080,21 @@ def main() -> None:
         placeholder="Optional note (e.g., roofs confirmed in 2022 GE imagery, cloudy corner)...",
     )
 
-    # 5 large 1-click label buttons in a row
+    # FEATURE B: Structured Boundary & Quality Issue Flags (2-column grid above 5 label buttons)
+    st.markdown("#### Boundary & Quality Issue Flags (optional)")
+    existing_flag_set = set(existing_flags)
+    selected_flags: list[str] = []
+    flag_cols = st.columns(2)
+    for idx, (flag_id, flag_label) in enumerate(QUALITY_FLAG_SPECS):
+        flag_key = f"flag_{annotator}_{active_run_name}_{pair_id}_{flag_id}"
+        if flag_cols[idx % 2].checkbox(
+            flag_label,
+            value=(flag_id in existing_flag_set),
+            key=flag_key,
+        ):
+            selected_flags.append(flag_id)
+
+    # 5 large 1-click label buttons in a row + prominent Flag & Discard action
     st.markdown("#### Assign Human Label (instant atomic save)")
     btn_cols = st.columns(5)
     clicked_label: str | None = None
@@ -713,15 +1108,34 @@ def main() -> None:
         ):
             clicked_label = label_value
 
+    flag_discard_clicked = st.button(
+        "Flag & Discard",
+        key="label_btn_flag_and_discard",
+        type="primary",
+        width="stretch",
+        help=(
+            "Save any checked boundary/quality issue flags above and mark this "
+            "patch as 'discard' in one click."
+        ),
+    )
+    if flag_discard_clicked:
+        clicked_label = DISCARD_LABEL
+        if not selected_flags:
+            st.session_state["verify_flash_warning"] = (
+                "Patch was saved as 'discard' with no quality flags checked. "
+                "Uncheck 'Unlabelled only' (or use Previous) if you meant to add a flag."
+            )
+
     if clicked_label is not None:
         upsert_label(
             label_path=label_path,
-            candidate_row=row.to_dict(),
+            candidate_row=row_dict,
             human_label=clicked_label,
             annotator=annotator,
             notes=notes_value,
+            quality_flags=selected_flags,
         )
-        if not unlabelled_only and cursor < total_filtered - 1:
+        if (not unlabelled_only or flagged_only) and cursor < total_filtered - 1:
             st.session_state["verify_cursor"] = cursor + 1
         st.rerun()
 

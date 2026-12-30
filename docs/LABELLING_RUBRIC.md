@@ -2,7 +2,7 @@
 
 **Annotators:** Annotator A & Annotator B (2 teammates)  
 **Patch Size:** `64 × 64` Sentinel-2 pixels (`640 m × 640 m` at 10 m/pixel)  
-**Verification Tool:** Streamlit clicker (displays `t1` RGB, `t2` RGB, NDWI difference map, and a direct Google Earth historical imagery link)
+**Verification Tool:** Streamlit clicker (displays High-Res Esri World Imagery Wayback stacked above 10 m Sentinel-2 `t1`/`t2` RGB, NDWI difference, optional False-Color NIR, and a direct Google Earth historical imagery link)
 
 ---
 
@@ -31,7 +31,30 @@
 
 ---
 
-## 3. Dual-Annotation & Quality Control Protocol
+## 3. Using High-Res Esri World Imagery Wayback (Above Sentinel-2)
+
+- **`Tight Patch` (`+150 m`) & `Wider Context` (`+350 m`):** Use `Tight Patch` to inspect roofs, roads, and soil-fill edges inside the yellow `640 × 640 m` patch box across `t1 | t2 | t3`; switch to `Wider Context` to see surrounding shoreline access roads and urban growth.
+- **`Whole Lake Overview`:** Switch to `Whole Lake Overview` whenever the cyan `core_lake` polygon looks cut off or shifted—it displays the full lake with the cyan boundary and orange `100 m` buffer so missing coverage or misaligned boundaries stand out immediately.
+- **Cross-Check Dates & Sources:** Wayback release dates can slightly lag Sentinel-2 `Jan 15–Mar 15` capture dates. Always cross-check Wayback against the Sentinel-2 strip below (plus optional False-Color NIR where weeds glow bright red) and open **Google Earth** whenever a patch is borderline.
+
+---
+
+## 4. Structured Quality & Boundary Flags (`quality_flags`)
+
+Check any applicable boxes **before** clicking a label button (or use **`Flag & Discard`** for a 1-click discard with flags). Flags are saved in `quality_flags` without changing the 5 core `human_label` values (`0–3`, `discard`).
+
+| Flag ID (`quality_flags`) | Meaning / When to Check |
+|---|---|
+| `incorrect_boundary` | Cyan lake polygon is wrong or shifted (includes land outside lake or cuts through water) |
+| `incomplete_waterbody_coverage` | No full waterbody coverage (boundary misses part of the lake) |
+| `not_a_waterbody` | Not actually a lake (urban block, fishpond/aquaculture, dry field) |
+| `pre_existing_buildings` | Buildings already existed before `t1` (not new encroachment) |
+| `cloudy_or_artifact` | Clouds, haze, shadow, or imagery glitch |
+| `borderline_mud_vs_fill` | Hard to separate dry mud vs. dumped soil (needs joint review / extra years) |
+
+---
+
+## 5. Dual-Annotation & Quality Control Protocol
 
 1. **Calibration (Pilot — 3 Lakes):** Both teammates label the first 30 pilot patches together to align on edge cases and refine any unclear wording in this rubric.
 2. **Training Lakes (Chennai):** Auto-mined candidates are verified via the Streamlit clicker (splitting the workload is fine once calibrated, flagging uncertain patches for joint review).

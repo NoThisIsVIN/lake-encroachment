@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+from io import BytesIO
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import pandas as pd
 import pytest
+import streamlit as st
 from PIL import Image
 from streamlit.testing.v1 import AppTest
 
@@ -23,6 +26,15 @@ def _make_preview_png(path: Path, color: tuple[int, int, int] = (40, 120, 180)) 
     img = Image.new("RGB", (256, 64), color=color)
     img.save(path, format="PNG")
     return path
+
+
+def _make_png_bytes(
+    size: tuple[int, int] = (320, 120),
+    color: tuple[int, int, int] = (30, 90, 150),
+) -> bytes:
+    buf = BytesIO()
+    Image.new("RGB", size, color=color).save(buf, format="PNG")
+    return buf.getvalue()
 
 
 def _make_synthetic_candidates_fixture(
@@ -490,6 +502,7 @@ def test_streamlit_apptest_smoke_and_blind_mode(
     patches_dir, labels_dir, df = _make_synthetic_candidates_fixture(tmp_path)
     monkeypatch.setenv("VERIFY_PATCHES_ROOT", str(patches_dir))
     monkeypatch.setenv("VERIFY_LABELS_ROOT", str(labels_dir))
+    monkeypatch.setenv("VERIFY_DISABLE_HIGHRES", "1")
 
     at = AppTest.from_file(APP_SCRIPT, default_timeout=15)
     at.run()
@@ -560,6 +573,7 @@ def test_real_pilot_candidates_smoke_if_present(
     tmp_labels = tmp_path / "labels"
     monkeypatch.setenv("VERIFY_PATCHES_ROOT", str(Path("data/patches").resolve()))
     monkeypatch.setenv("VERIFY_LABELS_ROOT", str(tmp_labels))
+    monkeypatch.setenv("VERIFY_DISABLE_HIGHRES", "1")
 
     at = AppTest.from_file(APP_SCRIPT, default_timeout=15)
     at.run()
@@ -617,6 +631,7 @@ def test_real_full_candidates_smoke_if_present(
     tmp_labels = tmp_path / "labels"
     monkeypatch.setenv("VERIFY_PATCHES_ROOT", str(patches_root))
     monkeypatch.setenv("VERIFY_LABELS_ROOT", str(tmp_labels))
+    monkeypatch.setenv("VERIFY_DISABLE_HIGHRES", "1")
 
     at = AppTest.from_file(APP_SCRIPT, default_timeout=20)
     at.run()
@@ -719,3 +734,487 @@ def test_stage4_code_respects_spec_guardrails() -> None:
         assert "'COPERNICUS/S2'" not in text
         assert "QA60" not in text
         assert "ee.Authenticate" not in text
+
+
+# ---------------------------------------------------------------------------
+# 4. Upgrade tests: structured quality_flags, legacy CSVs, blind flags,
+#    High-Res Wayback view-mode switching, False-Color NIR & Flag & Discard
+# ---------------------------------------------------------------------------
+
+
+def test_quality_flags_serialize_parse_and_validation() -> None:
+    assert len(vp.LABEL_COLUMNS) == 12
+    assert "quality_flags" in vp.LABEL_COLUMNS
+    assert vp.VALID_QUALITY_FLAGS == (
+        "incorrect_boundary",
+        "incomplete_waterbody_coverage",
+        "not_a_waterbody",
+        "pre_existing_buildings",
+        "cloudy_or_artifact",
+        "borderline_mud_vs_fill",
+    )
+
+    # Empty / NaN inputs
+    assert vp.serialize_quality_flags(None) == ""
+    assert vp.serialize_quality_flags([]) == ""
+    assert vp.serialize_quality_flags("") == ""
+    assert vp.serialize_quality_flags(float("nan")) == ""
+    assert vp.parse_quality_flags(None) == []
+    assert vp.parse_quality_flags("") == []
+    assert vp.parse_quality_flags("   ;  ") == []
+    assert vp.parse_quality_flags(float("nan")) == []
+    assert vp.parse_quality_flags(pd.NA) == []
+
+    # Deduplication, trimming, alphabetical sorting, and round-trip
+    raw_flags = [
+        " not_a_waterbody ",
+        "incorrect_boundary",
+        "not_a_waterbody",
+        "borderline_mud_vs_fill",
+        "",
+    ]
+    serialized = vp.serialize_quality_flags(raw_flags)
+    assert serialized == "borderline_mud_vs_fill;incorrect_boundary;not_a_waterbody"
+    assert vp.parse_quality_flags(serialized) == [
+        "borderline_mud_vs_fill",
+        "incorrect_boundary",
+        "not_a_waterbody",
+    ]
+    assert (
+        vp.serialize_quality_flags("cloudy_or_artifact ; pre_existing_buildings ; cloudy_or_artifact")
+        == "cloudy_or_artifact;pre_existing_buildings"
+    )
+    assert vp.parse_quality_flags(" a ; b ; a ; ") == ["a", "b"]
+
+    # Validation rejects unknown flags
+    with pytest.raises(ValueError, match="Invalid quality flag"):
+        vp.serialize_quality_flags(["incorrect_boundary", "bogus_flag"])
+
+
+def test_legacy_11_column_csv_backwards_compatible_loading(tmp_path: Path) -> None:
+    _, labels_dir, df = _make_synthetic_candidates_fixture(tmp_path)
+    legacy_path = labels_dir / "pilot_annotator_a.csv"
+    legacy_path.parent.mkdir(parents=True, exist_ok=True)
+
+    legacy_row = {
+        "pair_id": df.iloc[0]["pair_id"],
+        "lake_id": df.iloc[0]["lake_id"],
+        "split": df.iloc[0]["split"],
+        "t1_year": int(df.iloc[0]["t1_year"]),
+        "t2_year": int(df.iloc[0]["t2_year"]),
+        "t3_year": int(df.iloc[0]["t3_year"]),
+        "auto_class": df.iloc[0]["auto_class"],
+        "human_label": "construction",
+        "notes": "legacy note",
+        "annotator": "annotator_a",
+        "timestamp_utc": "2026-01-15T10:00:00Z",
+    }
+    assert tuple(legacy_row.keys()) == vp.LEGACY_LABEL_COLUMNS
+    pd.DataFrame([legacy_row]).to_csv(legacy_path, index=False)
+
+    loaded = vp.load_labels(legacy_path)
+    assert list(loaded.columns) == list(vp.LABEL_COLUMNS)
+    assert len(loaded) == 1
+    assert loaded.iloc[0]["quality_flags"] == ""
+    assert loaded.iloc[0]["notes"] == "legacy note"
+
+    summary = vp.compute_label_summary(df, loaded)
+    assert summary["flagged_count"] == 0
+    assert all(v == 0 for v in summary["flag_counts"].values())
+    assert vp.filter_candidates(df, loaded, flagged_only=True).empty
+
+    # Upserting a new patch upgrades the CSV to 12 columns cleanly
+    vp.upsert_label(
+        label_path=legacy_path,
+        candidate_row=df.iloc[1].to_dict(),
+        human_label="discard",
+        annotator="annotator_a",
+        notes="shifted polygon",
+        quality_flags=["incorrect_boundary"],
+    )
+    reloaded = vp.load_labels(legacy_path)
+    assert list(reloaded.columns) == list(vp.LABEL_COLUMNS)
+    assert len(reloaded) == 2
+    row0 = reloaded.loc[reloaded["pair_id"] == df.iloc[0]["pair_id"]].iloc[0]
+    row1 = reloaded.loc[reloaded["pair_id"] == df.iloc[1]["pair_id"]].iloc[0]
+    assert row0["quality_flags"] == ""
+    assert row1["quality_flags"] == "incorrect_boundary"
+
+
+def test_upsert_flags_filtering_and_summary_counts(tmp_path: Path) -> None:
+    _, labels_dir, df = _make_synthetic_candidates_fixture(tmp_path)
+    label_a = vp.get_label_csv_path("pilot", "annotator_a", labels_dir)
+
+    vp.upsert_label(
+        label_path=label_a,
+        candidate_row=df.iloc[0].to_dict(),
+        human_label="discard",
+        annotator="annotator_a",
+        notes="wrong boundary + urban block",
+        quality_flags=["not_a_waterbody", "incorrect_boundary", "not_a_waterbody"],
+    )
+    vp.upsert_label(
+        label_path=label_a,
+        candidate_row=df.iloc[1].to_dict(),
+        human_label="weeds",
+        annotator="annotator_a",
+        notes="clean weeds patch",
+    )
+    vp.upsert_label(
+        label_path=label_a,
+        candidate_row=df.iloc[2].to_dict(),
+        human_label="seasonal",
+        annotator="annotator_a",
+        notes="borderline mud",
+        quality_flags=["borderline_mud_vs_fill", "incorrect_boundary"],
+    )
+
+    reloaded = vp.load_labels(label_a)
+    row0 = reloaded.loc[reloaded["pair_id"] == df.iloc[0]["pair_id"]].iloc[0]
+    assert row0["human_label"] == "discard"
+    assert row0["quality_flags"] == "incorrect_boundary;not_a_waterbody"
+
+    # flagged_only=True returns only flagged patches sorted by auto_score desc (0.91, 0.82)
+    flagged_default = vp.filter_candidates(df, reloaded, flagged_only=True)
+    flagged_explicit = vp.filter_candidates(
+        df, reloaded, unlabelled_only=False, flagged_only=True
+    )
+    assert list(flagged_default["pair_id"]) == [
+        df.iloc[0]["pair_id"],
+        df.iloc[2]["pair_id"],
+    ]
+    assert list(flagged_explicit["pair_id"]) == list(flagged_default["pair_id"])
+
+    # Combining flagged_only with split filter
+    flagged_test = vp.filter_candidates(df, reloaded, flagged_only=True, split="test")
+    assert list(flagged_test["pair_id"]) == [df.iloc[2]["pair_id"]]
+
+    # Summary flag counts
+    summary = vp.compute_label_summary(df, reloaded)
+    assert summary["labelled_count"] == 3
+    assert summary["flagged_count"] == 2
+    assert summary["flag_counts"] == {
+        "incorrect_boundary": 2,
+        "incomplete_waterbody_coverage": 0,
+        "not_a_waterbody": 1,
+        "pre_existing_buildings": 0,
+        "cloudy_or_artifact": 0,
+        "borderline_mud_vs_fill": 1,
+    }
+
+
+def test_blind_test_mode_isolates_quality_flags(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    patches_dir, labels_dir, df = _make_synthetic_candidates_fixture(tmp_path)
+    monkeypatch.setenv("VERIFY_PATCHES_ROOT", str(patches_dir))
+    monkeypatch.setenv("VERIFY_LABELS_ROOT", str(labels_dir))
+    monkeypatch.setenv("VERIFY_DISABLE_HIGHRES", "1")
+
+    test_pair_id = str(df.loc[df["split"] == "test", "pair_id"].iloc[0])
+
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=15)
+    at.run()
+    assert not at.exception
+
+    # Annotator A filters to test split, checks 2 flags, and clicks Flag & Discard
+    at.sidebar.selectbox(key="verify_split_filter").set_value("test").run()
+    assert not at.exception
+    at.checkbox(
+        key=f"flag_annotator_a_pilot_{test_pair_id}_incorrect_boundary"
+    ).check()
+    at.checkbox(
+        key=f"flag_annotator_a_pilot_{test_pair_id}_borderline_mud_vs_fill"
+    ).check()
+    at.text_input(key=f"notes_annotator_a_pilot_{test_pair_id}").set_value(
+        "SECRET_A_FLAG_NOTE"
+    )
+    at.button(key="label_btn_flag_and_discard").click().run()
+    assert not at.exception
+
+    saved_a = vp.load_labels(labels_dir / "pilot_annotator_a.csv")
+    assert len(saved_a) == 1
+    assert saved_a.iloc[0]["human_label"] == "discard"
+    assert (
+        saved_a.iloc[0]["quality_flags"]
+        == "borderline_mud_vs_fill;incorrect_boundary"
+    )
+
+    # Switch to Annotator B: zero leakage of A's quality_flags, counts, or notes
+    at.sidebar.selectbox(key="verify_annotator_select").set_value("annotator_b").run()
+    assert not at.exception
+    assert any("Flagged Issues (0 patches)" in m.value for m in at.sidebar.markdown)
+    for flag_id in vp.VALID_QUALITY_FLAGS:
+        assert (
+            at.checkbox(key=f"flag_annotator_b_pilot_{test_pair_id}_{flag_id}").value
+            is False
+        )
+    all_text = " ".join(
+        [
+            *(m.value for m in at.markdown),
+            *(c.value for c in at.caption),
+            *(i.value for i in at.info),
+        ]
+    )
+    assert "SECRET_A_FLAG_NOTE" not in all_text
+    assert not (labels_dir / "pilot_annotator_b.csv").exists()
+
+    # Enabling Flagged issues only for Annotator B shows 0 patches (never A's)
+    at.sidebar.checkbox(key="verify_flagged_only").check().run()
+    assert not at.exception
+    assert any("No patches flagged by `annotator_b`" in i.value for i in at.info)
+
+
+def test_apptest_quality_flags_checkboxes_and_flag_and_discard(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    patches_dir, labels_dir, df = _make_synthetic_candidates_fixture(tmp_path)
+    monkeypatch.setenv("VERIFY_PATCHES_ROOT", str(patches_dir))
+    monkeypatch.setenv("VERIFY_LABELS_ROOT", str(labels_dir))
+    monkeypatch.setenv("VERIFY_DISABLE_HIGHRES", "1")
+
+    # Sorted by auto_score desc: [0] 0.91, [2] 0.82, [1] 0.67
+    p1_id = str(df.iloc[0]["pair_id"])
+    p2_id = str(df.iloc[2]["pair_id"])
+    p3_id = str(df.iloc[1]["pair_id"])
+
+    at = AppTest.from_file(APP_SCRIPT, default_timeout=15)
+    at.run()
+    assert not at.exception
+
+    # Patch #1: check 2 flags + click Flag & Discard
+    at.checkbox(key=f"flag_annotator_a_pilot_{p1_id}_incorrect_boundary").check()
+    at.checkbox(
+        key=f"flag_annotator_a_pilot_{p1_id}_incomplete_waterbody_coverage"
+    ).check()
+    at.button(key="label_btn_flag_and_discard").click().run()
+    assert not at.exception
+
+    # Patch #2: checkbox state must NOT bleed from Patch #1
+    for flag_id in vp.VALID_QUALITY_FLAGS:
+        assert at.checkbox(key=f"flag_annotator_a_pilot_{p2_id}_{flag_id}").value is False
+
+    # Patch #2: check pre_existing_buildings + click 0: no_change
+    at.checkbox(key=f"flag_annotator_a_pilot_{p2_id}_pre_existing_buildings").check()
+    at.button(key="label_btn_no_change").click().run()
+    assert not at.exception
+
+    # Patch #3: click Flag & Discard with NO flags checked -> discards + shows gentle warning
+    at.button(key="label_btn_flag_and_discard").click().run()
+    assert not at.exception
+    assert any("no quality flags checked" in w.value for w in at.warning)
+
+    saved = vp.load_labels(labels_dir / "pilot_annotator_a.csv").set_index("pair_id")
+    assert saved.loc[p1_id, "human_label"] == "discard"
+    assert (
+        saved.loc[p1_id, "quality_flags"]
+        == "incomplete_waterbody_coverage;incorrect_boundary"
+    )
+    assert saved.loc[p2_id, "human_label"] == "no_change"
+    assert saved.loc[p2_id, "quality_flags"] == "pre_existing_buildings"
+    assert saved.loc[p3_id, "human_label"] == "discard"
+    assert saved.loc[p3_id, "quality_flags"] == ""
+
+    # Sidebar shows Flagged Issues (2 patches) and Flagged issues only filter works
+    assert any("Flagged Issues (2 patches)" in m.value for m in at.sidebar.markdown)
+    at.sidebar.checkbox(key="verify_flagged_only").check().run()
+    assert not at.exception
+    assert any("#1 of 2" in str(m.value) for m in at.metric)
+    # Patch #1's saved flags are pre-populated
+    assert at.checkbox(key=f"flag_annotator_a_pilot_{p1_id}_incorrect_boundary").value is True
+    assert (
+        at.checkbox(
+            key=f"flag_annotator_a_pilot_{p1_id}_incomplete_waterbody_coverage"
+        ).value
+        is True
+    )
+    assert at.checkbox(key=f"flag_annotator_a_pilot_{p1_id}_not_a_waterbody").value is False
+
+
+def test_apptest_highres_view_modes_overlays_false_color_and_fallback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    st.cache_data.clear()
+    patches_dir, labels_dir, _ = _make_synthetic_candidates_fixture(tmp_path)
+    monkeypatch.setenv("VERIFY_PATCHES_ROOT", str(patches_dir))
+    monkeypatch.setenv("VERIFY_LABELS_ROOT", str(labels_dir))
+    monkeypatch.delenv("VERIFY_DISABLE_HIGHRES", raising=False)
+
+    fake_hr_png = _make_png_bytes((360, 140), (20, 80, 130))
+    fake_fc_png = _make_png_bytes((360, 140), (190, 35, 50))
+    hr_calls: list[tuple[str, str, bool]] = []
+
+    def _fake_render_highres(
+        candidate_row: dict[str, Any],
+        boundaries_dir: str | Path,
+        *,
+        view_mode: str = "tight",
+        show_overlays: bool = True,
+        **_: Any,
+    ) -> tuple[bytes, dict[str, Any]]:
+        hr_calls.append((str(candidate_row["pair_id"]), view_mode, bool(show_overlays)))
+        years = (
+            [int(candidate_row["t3_year"])]
+            if view_mode == "overview"
+            else [
+                int(candidate_row["t1_year"]),
+                int(candidate_row["t2_year"]),
+                int(candidate_row["t3_year"]),
+            ]
+        )
+        return fake_hr_png, {
+            "view_mode": view_mode,
+            "years": years,
+            "release_dates": {yr: f"{yr}-01-20" for yr in years},
+            "zoom": 17 if view_mode == "tight" else 16,
+            "tiles_total": 4,
+            "tiles_cached": 4,
+            "tiles_fetched": 0,
+            "failed_tiles": 0,
+            "show_overlays": show_overlays,
+        }
+
+    with (
+        patch(
+            "src.data.highres_imagery.resolve_boundaries_dir",
+            return_value=tmp_path / "boundaries",
+        ),
+        patch(
+            "src.data.highres_imagery.render_highres_strip",
+            side_effect=_fake_render_highres,
+        ),
+        patch(
+            "src.data.highres_imagery.render_sentinel2_false_color_strip",
+            return_value=fake_fc_png,
+        ),
+    ):
+        at = AppTest.from_file(APP_SCRIPT, default_timeout=15)
+        at.run()
+        assert not at.exception
+        assert hr_calls[-1][1:] == ("tight", True)
+
+        # Switch tight -> context -> overview -> tight (last one hits cache!)
+        at.segmented_control(key="highres_view_mode").set_value("context").run()
+        assert not at.exception
+        assert hr_calls[-1][1:] == ("context", True)
+
+        at.segmented_control(key="highres_view_mode").set_value("overview").run()
+        assert not at.exception
+        assert hr_calls[-1][1:] == ("overview", True)
+        count_before_cache_hit = len(hr_calls)
+
+        at.segmented_control(key="highres_view_mode").set_value("tight").run()
+        assert not at.exception
+        assert len(hr_calls) == count_before_cache_hit
+
+        # Toggle overlays off -> new cache entry with show_overlays=False
+        at.checkbox(key="highres_show_overlays").uncheck().run()
+        assert not at.exception
+        assert hr_calls[-1][1:] == ("tight", False)
+
+        # Toggle High-Res Wayback off -> offline caption shown
+        at.checkbox(key="highres_enabled").uncheck().run()
+        assert not at.exception
+        assert any("offline mode" in c.value for c in at.caption)
+
+        # Enable Sentinel-2 False-Color NIR (mock returns PNG bytes)
+        at.checkbox(key="s2_show_false_color").check().run()
+        assert not at.exception
+        assert not any("requires local .npz arrays" in c.value for c in at.caption)
+
+    # Verify friendly fallback caption when .npz is absent (returns None)
+    st.cache_data.clear()
+    with (
+        patch(
+            "src.data.highres_imagery.resolve_boundaries_dir",
+            return_value=tmp_path / "boundaries",
+        ),
+        patch(
+            "src.data.highres_imagery.render_highres_strip",
+            side_effect=RuntimeError("simulated network outage"),
+        ),
+        patch(
+            "src.data.highres_imagery.render_sentinel2_false_color_strip",
+            return_value=None,
+        ),
+    ):
+        at_err = AppTest.from_file(APP_SCRIPT, default_timeout=15)
+        at_err.run()
+        assert not at_err.exception
+        assert any("simulated network outage" in w.value for w in at_err.warning)
+
+        at_err.checkbox(key="s2_show_false_color").check().run()
+        assert not at_err.exception
+        assert any(
+            "False-color NIR requires local .npz arrays (optional)." in c.value
+            for c in at_err.caption
+        )
+
+
+def test_real_full_highres_and_false_color_wiring_if_present(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify real full boundaries + real .npz false-color rendering + mocked Wayback AppTest."""
+    if not FULL_CANDIDATES_CSV.is_file():
+        pytest.skip("data/patches/full/candidates.csv not present")
+
+    from src.data import highres_imagery
+
+    st.cache_data.clear()
+    bdir = highres_imagery.resolve_boundaries_dir("full")
+    assert bdir is not None and (bdir / "lakes_boundaries.gpkg").is_file()
+
+    candidates_df = vp.load_candidates(FULL_CANDIDATES_CSV)
+    first_row = candidates_df.iloc[0].to_dict()
+    fc_bytes = highres_imagery.render_sentinel2_false_color_strip(
+        first_row["array_path"], first_row
+    )
+    assert fc_bytes is not None and len(fc_bytes) > 100
+
+    tmp_labels = tmp_path / "labels"
+    monkeypatch.setenv("VERIFY_PATCHES_ROOT", str(Path("data/patches").resolve()))
+    monkeypatch.setenv("VERIFY_LABELS_ROOT", str(tmp_labels))
+    monkeypatch.delenv("VERIFY_DISABLE_HIGHRES", raising=False)
+
+    fake_png = _make_png_bytes((400, 160), (40, 100, 140))
+    seen_modes: list[str] = []
+
+    def _fake_hr(
+        candidate_row: dict[str, Any],
+        boundaries_dir: str | Path,
+        *,
+        view_mode: str = "tight",
+        show_overlays: bool = True,
+        **_: Any,
+    ) -> tuple[bytes, dict[str, Any]]:
+        assert Path(boundaries_dir).is_dir()
+        seen_modes.append(view_mode)
+        return fake_png, {
+            "view_mode": view_mode,
+            "years": [int(candidate_row["t1_year"]), int(candidate_row["t2_year"]), int(candidate_row["t3_year"])],
+            "release_dates": {
+                int(candidate_row["t1_year"]): "2019-01-31",
+                int(candidate_row["t2_year"]): "2021-01-13",
+                int(candidate_row["t3_year"]): "2023-01-11",
+            },
+            "zoom": 17,
+            "tiles_total": 4,
+            "tiles_cached": 4,
+            "tiles_fetched": 0,
+            "failed_tiles": 0,
+            "show_overlays": show_overlays,
+        }
+
+    with patch("src.data.highres_imagery.render_highres_strip", side_effect=_fake_hr):
+        at = AppTest.from_file(APP_SCRIPT, default_timeout=20)
+        at.run()
+        assert not at.exception
+        at.sidebar.selectbox(key="verify_run_select").set_value("full").run()
+        assert not at.exception
+        at.segmented_control(key="highres_view_mode").set_value("overview").run()
+        assert not at.exception
+        at.checkbox(key="s2_show_false_color").check().run()
+        assert not at.exception
+
+    assert "tight" in seen_modes
+    assert "overview" in seen_modes

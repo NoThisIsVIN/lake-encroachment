@@ -13,9 +13,10 @@ from __future__ import annotations
 import argparse
 import math
 import sys
-from dataclasses import dataclass
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Sequence
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -29,6 +30,30 @@ TARGET_CLASSES: tuple[str, ...] = (
 DISCARD_LABEL = "discard"
 ALL_CLASSES: tuple[str, ...] = (*TARGET_CLASSES, DISCARD_LABEL)
 RUBRIC_KAPPA_TARGET = 0.80
+
+VALID_QUALITY_FLAGS: tuple[str, ...] = (
+    "incorrect_boundary",
+    "incomplete_waterbody_coverage",
+    "not_a_waterbody",
+    "pre_existing_buildings",
+    "cloudy_or_artifact",
+    "borderline_mud_vs_fill",
+)
+
+LABEL_COLUMNS: tuple[str, ...] = (
+    "pair_id",
+    "lake_id",
+    "split",
+    "t1_year",
+    "t2_year",
+    "t3_year",
+    "auto_class",
+    "human_label",
+    "quality_flags",
+    "notes",
+    "annotator",
+    "timestamp_utc",
+)
 
 REQUIRED_LABEL_COLUMNS: tuple[str, ...] = (
     "pair_id",
@@ -47,6 +72,8 @@ DISAGREEMENT_COLUMNS: tuple[str, ...] = (
     "auto_class",
     "label_a",
     "label_b",
+    "quality_flags_a",
+    "quality_flags_b",
     "notes_a",
     "notes_b",
     "adjudicated_label",
@@ -86,6 +113,105 @@ class DualAnnotationReport:
     n_excluded_one_discard: int
     split_filter: str | None
     include_discard: bool
+    flag_summary: dict[str, dict[str, int]] = field(default_factory=dict)
+    n_flagged_a: int = 0
+    n_flagged_b: int = 0
+    n_flagged_union: int = 0
+
+
+def parse_quality_flags(raw: Any) -> list[str]:
+    """Parse a semicolon-separated quality_flags string (or iterable) into unique flag IDs."""
+    if raw is None:
+        return []
+    if isinstance(raw, str):
+        tokens = [part.strip() for part in raw.split(";")]
+        return list(dict.fromkeys(tok for tok in tokens if tok))
+    if isinstance(raw, Iterable) and not isinstance(raw, (bytes, bytearray)):
+        tokens: list[str] = []
+        for item in raw:
+            if item is None:
+                continue
+            try:
+                if pd.isna(item):
+                    continue
+            except (TypeError, ValueError):
+                pass
+            for part in str(item).split(";"):
+                cleaned = part.strip()
+                if cleaned:
+                    tokens.append(cleaned)
+        return list(dict.fromkeys(tokens))
+    try:
+        if pd.isna(raw):
+            return []
+    except (TypeError, ValueError):
+        pass
+    tokens = [part.strip() for part in str(raw).split(";")]
+    return list(dict.fromkeys(tok for tok in tokens if tok))
+
+
+def serialize_quality_flags(
+    flags: Sequence[str] | Iterable[str] | str | None,
+    *,
+    validate: bool = True,
+) -> str:
+    """Deduplicate, optionally validate, sort alphabetically, and join flags with ';'."""
+    parsed = parse_quality_flags(flags)
+    if validate:
+        unknown = sorted(f for f in parsed if f not in VALID_QUALITY_FLAGS)
+        if unknown:
+            raise ValueError(
+                f"Unknown quality_flags {unknown}; expected subset of {VALID_QUALITY_FLAGS}."
+            )
+    return ";".join(sorted(parsed))
+
+
+def _normalize_quality_flags_str(raw: Any) -> str:
+    """Normalize a raw quality_flags value into a clean semicolon-joined string."""
+    return ";".join(parse_quality_flags(raw))
+
+
+def compute_flag_summary(
+    flags_a: Sequence[Any],
+    flags_b: Sequence[Any],
+    canonical_flags: Sequence[str] = VALID_QUALITY_FLAGS,
+) -> tuple[dict[str, dict[str, int]], int, int, int]:
+    """Compute per-flag counts for Annotator A, Annotator B, and Union across paired rows."""
+    if len(flags_a) != len(flags_b):
+        raise ValueError(
+            f"Flag sequences must have equal length (got {len(flags_a)} vs {len(flags_b)})."
+        )
+
+    summary: dict[str, dict[str, int]] = {
+        flag: {"annotator_a": 0, "annotator_b": 0, "union": 0}
+        for flag in canonical_flags
+    }
+    n_flagged_a = 0
+    n_flagged_b = 0
+    n_flagged_union = 0
+
+    for raw_a, raw_b in zip(flags_a, flags_b):
+        set_a = set(parse_quality_flags(raw_a))
+        set_b = set(parse_quality_flags(raw_b))
+        union_ab = set_a | set_b
+
+        if set_a:
+            n_flagged_a += 1
+        if set_b:
+            n_flagged_b += 1
+        if union_ab:
+            n_flagged_union += 1
+
+        for flag in sorted(union_ab):
+            if flag not in summary:
+                summary[flag] = {"annotator_a": 0, "annotator_b": 0, "union": 0}
+            if flag in set_a:
+                summary[flag]["annotator_a"] += 1
+            if flag in set_b:
+                summary[flag]["annotator_b"] += 1
+            summary[flag]["union"] += 1
+
+    return summary, n_flagged_a, n_flagged_b, n_flagged_union
 
 
 def compute_cohens_kappa(
@@ -196,6 +322,10 @@ def load_annotator_csv(path: str | Path) -> pd.DataFrame:
     df["lake_id"] = df["lake_id"].astype(str).str.strip()
     df["split"] = df["split"].astype(str).str.strip()
     df["human_label"] = df["human_label"].astype(str).str.strip()
+    if "quality_flags" not in df.columns:
+        df["quality_flags"] = ""
+    else:
+        df["quality_flags"] = df["quality_flags"].apply(_normalize_quality_flags_str)
     if "notes" not in df.columns:
         df["notes"] = ""
     else:
@@ -228,6 +358,12 @@ def evaluate_dual_annotations(
         frame["lake_id"] = frame["lake_id"].astype(str).str.strip()
         frame["split"] = frame["split"].astype(str).str.strip()
         frame["human_label"] = frame["human_label"].astype(str).str.strip()
+        if "quality_flags" not in frame.columns:
+            frame["quality_flags"] = ""
+        else:
+            frame["quality_flags"] = frame["quality_flags"].apply(
+                _normalize_quality_flags_str
+            )
         if "notes" not in frame.columns:
             frame["notes"] = ""
         else:
@@ -275,6 +411,13 @@ def evaluate_dual_annotations(
         raise ValueError(
             f"Metadata mismatch: differing split across annotators for pair_ids {bad_ids}."
         )
+
+    # Summarize quality & boundary flags across all common pairs in this split
+    # (before discard exclusion, so 'Flag & Discard' boundary issues are always visible).
+    flag_summary, n_flagged_a, n_flagged_b, n_flagged_union = compute_flag_summary(
+        merged["quality_flags_a"].tolist(),
+        merged["quality_flags_b"].tolist(),
+    )
 
     classes = ALL_CLASSES if include_discard else TARGET_CLASSES
 
@@ -354,6 +497,8 @@ def evaluate_dual_annotations(
                 "auto_class": _pick_meta(disagree_raw, "auto_class"),
                 "label_a": disagree_raw["human_label_a"].astype(str),
                 "label_b": disagree_raw["human_label_b"].astype(str),
+                "quality_flags_a": disagree_raw["quality_flags_a"].astype(str),
+                "quality_flags_b": disagree_raw["quality_flags_b"].astype(str),
                 "notes_a": disagree_raw["notes_a"].astype(str),
                 "notes_b": disagree_raw["notes_b"].astype(str),
                 "adjudicated_label": empty_col,
@@ -378,6 +523,10 @@ def evaluate_dual_annotations(
         n_excluded_one_discard=n_excl_one,
         split_filter=split_norm,
         include_discard=include_discard,
+        flag_summary=flag_summary,
+        n_flagged_a=n_flagged_a,
+        n_flagged_b=n_flagged_b,
+        n_flagged_union=n_flagged_union,
     )
 
 
@@ -425,6 +574,30 @@ def format_report(report: DualAnnotationReport) -> str:
             report.per_lake.to_string(index=False),
         ]
     )
+
+    if report.flag_summary:
+        flag_rows = [
+            {
+                "quality_flag": flag,
+                "annotator_a": int(counts.get("annotator_a", 0)),
+                "annotator_b": int(counts.get("annotator_b", 0)),
+                "union": int(counts.get("union", 0)),
+            }
+            for flag, counts in report.flag_summary.items()
+        ]
+        flag_df = pd.DataFrame(flag_rows)
+        lines.extend(
+            [
+                "",
+                "--- Quality & Boundary Flags Summary "
+                f"(common pairs, n={report.n_common_pairs_before_discard_filter}) ---",
+                flag_df.to_string(index=False),
+                f"Flagged patches (>= 1 flag): "
+                f"A={report.n_flagged_a}, B={report.n_flagged_b}, "
+                f"Union={report.n_flagged_union}",
+            ]
+        )
+
     return "\n".join(lines)
 
 
