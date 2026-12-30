@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import os
 import re
+import sys
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -19,6 +20,8 @@ from typing import Any, Iterable, Mapping, Sequence
 import pandas as pd
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 DEFAULT_PATCHES_DIR = REPO_ROOT / "data" / "patches"
 DEFAULT_LABELS_DIR = REPO_ROOT / "data" / "labels"
 DEFAULT_RUBRIC_PATH = REPO_ROOT / "docs" / "LABELLING_RUBRIC.md"
