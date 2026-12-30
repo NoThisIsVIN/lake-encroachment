@@ -1,0 +1,43 @@
+# Python & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+*.egg-info/
+dist/
+build/
+
+# Secrets & local credentials
+.env
+.env.*
+*.local.*
+*.pem
+*.key
+*.json.key
+*credentials*.json
+*service-account*.json
+client_secret*.json
+token*.json
+.gcloud/
+.streamlit/secrets.toml
+
+# Large geospatial & ML artifacts (keep small manifests & verified CSVs tracked)
+data/raw/
+data/patches/
+*.tif
+*.tiff
+*.vrt
+*.npy
+*.npz
+*.pt
+*.pth
+*.ckpt
+*.onnx
+
+# OS & editor junk
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

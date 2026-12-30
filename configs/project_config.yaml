@@ -1,0 +1,64 @@
+# Project configuration — Single source of truth for Phases 1–4
+# Mirrors SPEC.md guardrails. Do not hardcode alternative GEE collections or CRS values in scripts.
+
+project:
+  name: "agentic-lake-encroachment"
+  course: "21CSP302L Minor Project"
+  gee_auth_mode: "adc"  # Application Default Credentials via gcloud; never ee.Authenticate()
+
+geography:
+  train_region: "chennai"
+  test_region: "guntur_200km"
+  test_center_lat: 16.3067
+  test_center_lon: 80.4365
+  test_radius_km: 200
+  min_lake_area_ha: 5.0
+  excluded_lakes:
+    - "Kolleru Lake"  # Aquaculture fishponds/bunds confuse urban construction classifier
+
+gee_collections:
+  # Guardrail 1: Pinned current collections (never COPERNICUS/S2 or QA60)
+  sentinel2_sr: "COPERNICUS/S2_SR_HARMONIZED"
+  cloud_score_plus: "GOOGLE/CLOUD_SCORE_PLUS/V1/S2_HARMONIZED"
+  dynamic_world: "GOOGLE/DYNAMICWORLD/V1"
+  open_buildings_temporal: "GOOGLE/Research/open-buildings-temporal/v1"
+  jrc_gsw: "JRC/GSW1_4/GlobalSurfaceWater"
+  alphaearth_embeddings: "GOOGLE/SATELLITE_EMBEDDING/V1/ANNUAL"
+
+imagery:
+  # Guardrail 2: Locked spatial alignment
+  crs: "EPSG:32644"  # UTM Zone 44N (covers Chennai + entire Guntur 200 km belt, 78E–84E)
+  scale_m: 10
+  shoreline_buffer_m: 100
+  composite_start_mmdd: "01-15"  # Post-monsoon 60-day median composite
+  composite_end_mmdd: "03-15"
+  cloud_score_band: "cs_cdf"
+  cloud_score_threshold: 0.60
+  min_valid_pixel_coverage: 0.80  # Agent widens date window if below 80%
+  sentinel2_bands:
+    - "B2"   # Blue (10 m)
+    - "B3"   # Green (10 m)
+    - "B4"   # Red (10 m)
+    - "B8"   # NIR (10 m)
+    - "B8A"  # Narrow NIR (20 m -> resampled to 10 m, needed for Prithvi-EO / Clay)
+    - "B11"  # SWIR1 (20 m -> resampled to 10 m, needed for NDBI)
+    - "B12"  # SWIR2 (20 m -> resampled to 10 m, needed for Prithvi-EO / Clay)
+  default_years: [2019, 2021, 2023, 2025]
+  open_buildings_max_year: 2023
+  alphaearth_year_range: [2017, 2024]
+
+patches:
+  size_px: 64  # 640 m x 640 m at 10 m/px
+  stride_px: 64
+  classes:
+    0: "no_change"
+    1: "seasonal"
+    2: "weeds"
+    3: "construction"
+
+splits:
+  # Guardrail 3: Strictly by lake_id, never random patch splitting
+  group_by: "lake_id"
+  pilot_lake_count: 3      # Guardrail 4: Validate end-to-end on 3 lakes first
+  target_total_lakes: 28   # 25–30 balanced lakes
+  held_out_test_lakes: 5   # Unseen Guntur-belt lakes, 100% dual-verified
