@@ -24,6 +24,7 @@ token*.json
 .streamlit/secrets.toml
 
 # Large geospatial & ML artifacts (keep small manifests & verified CSVs tracked)
+cache/
 data/raw/
 data/patches/
 *.tif

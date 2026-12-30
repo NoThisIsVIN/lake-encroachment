@@ -1,0 +1,4 @@
+lake_id,name,region,split,osm_area_ha,jrc_area_ha,core_area_ha,buffered_area_ha,bbox_minx,bbox_miny,bbox_maxx,bbox_maxy,width_px,height_px,approx_patches_64,crs,scale_m
+chennai_ambattur_lake,Ambattur Lake,chennai,train,161.3,182.86,190.05,281.91,405900.0,1447960.0,407960.0,1450320.0,206,236,9,EPSG:32644,10
+chennai_velachery_lake,Velachery Lake,chennai,train,20.28,16.2,22.85,58.46,413670.0,1435650.0,415310.0,1436290.0,164,64,2,EPSG:32644,10
+guntur_lakaram_lake,Lakaram Lake (Khammam),guntur_200km,test,29.02,28.36,32.23,70.81,409640.0,1906370.0,410960.0,1907470.0,132,110,2,EPSG:32644,10

@@ -1,0 +1,29 @@
+lake_id,name,region,split,osm_area_ha,jrc_area_ha,core_area_ha,buffered_area_ha,bbox_minx,bbox_miny,bbox_maxx,bbox_maxy,width_px,height_px,approx_patches_64,crs,scale_m
+chennai_ambattur_lake,Ambattur Lake,chennai,train,161.3,182.86,190.05,281.91,405900.0,1447960.0,407960.0,1450320.0,206,236,9,EPSG:32644,10
+chennai_velachery_lake,Velachery Lake,chennai,train,20.28,16.2,22.85,58.46,413670.0,1435650.0,415310.0,1436290.0,164,64,2,EPSG:32644,10
+chennai_korattur_lake,Korattur Lake,chennai,train,216.21,216.54,230.55,327.42,409990.0,1449770.0,412570.0,1452060.0,258,229,12,EPSG:32644,10
+chennai_retteri_lake,Retteri Lake,chennai,train,125.31,138.17,142.88,222.6,413860.0,1451600.0,415210.0,1454650.0,135,305,8,EPSG:32644,10
+chennai_thiruninravur_lake,Thiruninravur Lake,chennai,train,303.56,251.4,312.86,432.39,391940.0,1447900.0,394880.0,1451030.0,294,313,16,EPSG:32644,10
+chennai_pakkam_lake,Pakkam Lake,chennai,train,112.61,93.17,118.98,179.92,392840.0,1451440.0,395450.0,1452510.0,261,107,4,EPSG:32644,10
+chennai_ayanambakkam_lake,Ayanambakkam Lake,chennai,train,77.39,74.64,82.98,141.38,405350.0,1444780.0,406650.0,1446760.0,130,198,6,EPSG:32644,10
+chennai_avadi_lake,Avadi Lake,chennai,train,32.02,35.88,37.35,72.76,402450.0,1448540.0,403420.0,1449620.0,97,108,1,EPSG:32644,10
+chennai_madambakkam_lake,Madambakkam Lake,chennai,train,36.44,35.12,39.83,75.73,409050.0,1426550.0,409870.0,1427960.0,82,141,2,EPSG:32644,10
+chennai_araabath_lake,Araabath Lake,chennai,train,10.92,9.23,11.9,37.53,406190.0,1450530.0,406830.0,1451760.0,64,123,1,EPSG:32644,10
+chennai_thiruneermalai_lake,Thiruneermalai Lake,chennai,train,62.8,62.91,75.71,125.14,404120.0,1431550.0,405620.0,1432800.0,150,125,2,EPSG:32644,10
+chennai_ayapakkam_lake,Ayapakkam Lake,chennai,train,29.57,31.09,34.78,72.86,405020.0,1447760.0,406010.0,1449150.0,99,139,2,EPSG:32644,10
+chennai_sembakkam_lake,Sembakkam Lake,chennai,train,34.84,30.76,37.8,72.25,407740.0,1429310.0,408590.0,1430590.0,85,128,2,EPSG:32644,10
+chennai_keelkatalai_lake,Keelkatalai Lake,chennai,train,24.36,28.67,32.2,66.57,410400.0,1431200.0,411220.0,1432340.0,82,114,1,EPSG:32644,10
+chennai_perumbakkam_lake,Perumbakkam Lake,chennai,train,66.41,92.72,95.37,156.18,411260.0,1425090.0,412810.0,1426700.0,155,161,4,EPSG:32644,10
+chennai_narayanapuram_lake,Narayanapuram Lake,chennai,train,16.11,20.74,23.25,58.77,413130.0,1430630.0,413850.0,1431850.0,72,122,1,EPSG:32644,10
+chennai_padur_lake,Padur Lake,chennai,train,57.25,70.09,81.83,139.2,413510.0,1414790.0,415610.0,1416010.0,210,122,3,EPSG:32644,10
+chennai_nanmangalam_lake,Nanmangalam Lake,chennai,train,40.27,48.88,55.57,99.53,408930.0,1430010.0,410340.0,1431020.0,141,101,2,EPSG:32644,10
+chennai_porur_lake,Porur Lake,chennai,train,52.61,62.89,71.09,122.12,407100.0,1439910.0,408340.0,1441390.0,124,148,2,EPSG:32644,10
+chennai_chitlapakkam_lake,Chitlapakkam Lake,chennai,train,20.1,20.65,22.57,46.84,405950.0,1429480.0,406630.0,1430450.0,68,97,1,EPSG:32644,10
+chennai_somangalam_lake,Somangalam Lake,chennai,train,92.66,119.64,122.96,181.14,393620.0,1430720.0,395410.0,1432210.0,179,149,4,EPSG:32644,10
+chennai_manivakkam_lake,Manivakkam Lake,chennai,train,47.45,55.0,60.43,107.08,397390.0,1423050.0,398510.0,1424600.0,112,155,2,EPSG:32644,10
+chennai_mambakkam_lake,Mambakkam Lake,chennai,train,43.75,43.15,47.57,81.13,408400.0,1420030.0,409250.0,1421300.0,85,127,1,EPSG:32644,10
+guntur_lakaram_lake,Lakaram Lake (Khammam),guntur_200km,test,29.02,28.36,32.23,70.81,409640.0,1906370.0,410960.0,1907470.0,132,110,2,EPSG:32644,10
+guntur_pullareddy_cheruvu_suryapet,Pullareddy Cheruvu (Suryapet),guntur_200km,test,44.49,51.3,55.14,106.7,352750.0,1893860.0,354310.0,1895260.0,156,140,4,EPSG:32644,10
+guntur_miryalaguda_lake,"Hydla Puram Lake (Miryalaguda, Nalgonda)",guntur_200km,test,40.87,30.57,41.32,74.75,347840.0,1865470.0,348750.0,1866700.0,91,123,1,EPSG:32644,10
+guntur_krosuru_cheruvu,"Krosuru Cheruvu (Palnadu, Guntur)",guntur_200km,test,145.83,131.61,147.54,206.91,406640.0,1827860.0,408050.0,1829950.0,141,209,6,EPSG:32644,10
+guntur_pelluru_lake_ongole,Pelluru Lake (Ongole),guntur_200km,test,99.89,117.67,124.52,185.32,396690.0,1707310.0,397880.0,1709390.0,119,208,3,EPSG:32644,10

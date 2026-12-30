@@ -1,0 +1,4 @@
+lake_id,name,region,split,lat,lon,osm_ids,search_radius_m,source,notes
+chennai_ambattur_lake,Ambattur Lake,chennai,train,13.10643,80.14299,way/25391800,2500,osm+jrc,Large urban Chennai lake with documented edge encroachment and weeds
+chennai_velachery_lake,Velachery Lake,chennai,train,12.98819,80.21236,way/25504265,1500,osm+jrc,Compact urban Chennai lake with historical encroachment and water hyacinth
+guntur_lakaram_lake,Lakaram Lake (Khammam),guntur_200km,test,17.24550,80.15750,way/835307873;way/835307874,2000,osm+jrc,Urban lake ~108 km NNW of Guntur (within 200 km test belt; Kolleru excluded)

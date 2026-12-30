@@ -1,0 +1,1483 @@
+<!DOCTYPE html>
+<html>
+<head>
+    
+    <meta http-equiv="content-type" content="text/html; charset=UTF-8" />
+    <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.2.2/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Leaflet.awesome-markers/2.0.2/leaflet.awesome-markers.js"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"/>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.2.2/dist/css/bootstrap.min.css"/>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.2.0/css/all.min.css"/>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/Leaflet.awesome-markers/2.0.2/leaflet.awesome-markers.css"/>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/python-visualization/folium/folium/templates/leaflet.awesome.rotate.min.css"/>
+    
+            <meta name="viewport" content="width=device-width,
+                initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+            <style>
+                #map_367d78937847ec35b75704ee0cf56d53 {
+                    position: relative;
+                    width: 100.0vw;
+                    height: 100.0vh;
+
+                    left: 0.0%;
+                    top: 0.0%;
+                }
+                .leaflet-container { font-size: 1rem; }
+            </style>
+
+            <style>html, body {
+                width: 100%;
+                height: 100%;
+                margin: 0;
+                padding: 0;
+            }
+            </style>
+
+            <style>/*
+ * Glyphicons Halflings -- the icon font used by folium's default Awesome Markers
+ * (Icon(prefix="glyphicon")). Extracted from Bootstrap 3's glyphicon rules only.
+ *
+ * folium previously loaded netdna's bootstrap-glyphicons.css, which despite its
+ * name ships a full Bootstrap-3 base stylesheet (normalize reset + global `body`
+ * rules) that leaked onto the host page (GH-1820). This file provides just the
+ * @font-face and .glyphicon/.glyphicon-* rules needed for the markers, with no
+ * page-wide side effects. Font files are served from jsDelivr.
+ */
+@font-face{font-family:'Glyphicons Halflings';src:url('https://cdn.jsdelivr.net/npm/bootstrap@3.3.7/fonts/glyphicons-halflings-regular.eot');src:url('https://cdn.jsdelivr.net/npm/bootstrap@3.3.7/fonts/glyphicons-halflings-regular.eot?#iefix') format('embedded-opentype'),url('https://cdn.jsdelivr.net/npm/bootstrap@3.3.7/fonts/glyphicons-halflings-regular.woff') format('woff'),url('https://cdn.jsdelivr.net/npm/bootstrap@3.3.7/fonts/glyphicons-halflings-regular.ttf') format('truetype'),url('https://cdn.jsdelivr.net/npm/bootstrap@3.3.7/fonts/glyphicons-halflings-regular.svg#glyphicons-halflingsregular') format('svg');}.glyphicon{position:relative;top:1px;display:inline-block;font-family:'Glyphicons Halflings';font-style:normal;font-weight:normal;line-height:1;-webkit-font-smoothing:antialiased;}
+.glyphicon-asterisk:before{content:"\2a";}
+.glyphicon-plus:before{content:"\2b";}
+.glyphicon-euro:before{content:"\20ac";}
+.glyphicon-minus:before{content:"\2212";}
+.glyphicon-cloud:before{content:"\2601";}
+.glyphicon-envelope:before{content:"\2709";}
+.glyphicon-pencil:before{content:"\270f";}
+.glyphicon-glass:before{content:"\e001";}
+.glyphicon-music:before{content:"\e002";}
+.glyphicon-search:before{content:"\e003";}
+.glyphicon-heart:before{content:"\e005";}
+.glyphicon-star:before{content:"\e006";}
+.glyphicon-star-empty:before{content:"\e007";}
+.glyphicon-user:before{content:"\e008";}
+.glyphicon-film:before{content:"\e009";}
+.glyphicon-th-large:before{content:"\e010";}
+.glyphicon-th:before{content:"\e011";}
+.glyphicon-th-list:before{content:"\e012";}
+.glyphicon-ok:before{content:"\e013";}
+.glyphicon-remove:before{content:"\e014";}
+.glyphicon-zoom-in:before{content:"\e015";}
+.glyphicon-zoom-out:before{content:"\e016";}
+.glyphicon-off:before{content:"\e017";}
+.glyphicon-signal:before{content:"\e018";}
+.glyphicon-cog:before{content:"\e019";}
+.glyphicon-trash:before{content:"\e020";}
+.glyphicon-home:before{content:"\e021";}
+.glyphicon-file:before{content:"\e022";}
+.glyphicon-time:before{content:"\e023";}
+.glyphicon-road:before{content:"\e024";}
+.glyphicon-download-alt:before{content:"\e025";}
+.glyphicon-download:before{content:"\e026";}
+.glyphicon-upload:before{content:"\e027";}
+.glyphicon-inbox:before{content:"\e028";}
+.glyphicon-play-circle:before{content:"\e029";}
+.glyphicon-repeat:before{content:"\e030";}
+.glyphicon-refresh:before{content:"\e031";}
+.glyphicon-list-alt:before{content:"\e032";}
+.glyphicon-flag:before{content:"\e034";}
+.glyphicon-headphones:before{content:"\e035";}
+.glyphicon-volume-off:before{content:"\e036";}
+.glyphicon-volume-down:before{content:"\e037";}
+.glyphicon-volume-up:before{content:"\e038";}
+.glyphicon-qrcode:before{content:"\e039";}
+.glyphicon-barcode:before{content:"\e040";}
+.glyphicon-tag:before{content:"\e041";}
+.glyphicon-tags:before{content:"\e042";}
+.glyphicon-book:before{content:"\e043";}
+.glyphicon-print:before{content:"\e045";}
+.glyphicon-font:before{content:"\e047";}
+.glyphicon-bold:before{content:"\e048";}
+.glyphicon-italic:before{content:"\e049";}
+.glyphicon-text-height:before{content:"\e050";}
+.glyphicon-text-width:before{content:"\e051";}
+.glyphicon-align-left:before{content:"\e052";}
+.glyphicon-align-center:before{content:"\e053";}
+.glyphicon-align-right:before{content:"\e054";}
+.glyphicon-align-justify:before{content:"\e055";}
+.glyphicon-list:before{content:"\e056";}
+.glyphicon-indent-left:before{content:"\e057";}
+.glyphicon-indent-right:before{content:"\e058";}
+.glyphicon-facetime-video:before{content:"\e059";}
+.glyphicon-picture:before{content:"\e060";}
+.glyphicon-map-marker:before{content:"\e062";}
+.glyphicon-adjust:before{content:"\e063";}
+.glyphicon-tint:before{content:"\e064";}
+.glyphicon-edit:before{content:"\e065";}
+.glyphicon-share:before{content:"\e066";}
+.glyphicon-check:before{content:"\e067";}
+.glyphicon-move:before{content:"\e068";}
+.glyphicon-step-backward:before{content:"\e069";}
+.glyphicon-fast-backward:before{content:"\e070";}
+.glyphicon-backward:before{content:"\e071";}
+.glyphicon-play:before{content:"\e072";}
+.glyphicon-pause:before{content:"\e073";}
+.glyphicon-stop:before{content:"\e074";}
+.glyphicon-forward:before{content:"\e075";}
+.glyphicon-fast-forward:before{content:"\e076";}
+.glyphicon-step-forward:before{content:"\e077";}
+.glyphicon-eject:before{content:"\e078";}
+.glyphicon-chevron-left:before{content:"\e079";}
+.glyphicon-chevron-right:before{content:"\e080";}
+.glyphicon-plus-sign:before{content:"\e081";}
+.glyphicon-minus-sign:before{content:"\e082";}
+.glyphicon-remove-sign:before{content:"\e083";}
+.glyphicon-ok-sign:before{content:"\e084";}
+.glyphicon-question-sign:before{content:"\e085";}
+.glyphicon-info-sign:before{content:"\e086";}
+.glyphicon-screenshot:before{content:"\e087";}
+.glyphicon-remove-circle:before{content:"\e088";}
+.glyphicon-ok-circle:before{content:"\e089";}
+.glyphicon-ban-circle:before{content:"\e090";}
+.glyphicon-arrow-left:before{content:"\e091";}
+.glyphicon-arrow-right:before{content:"\e092";}
+.glyphicon-arrow-up:before{content:"\e093";}
+.glyphicon-arrow-down:before{content:"\e094";}
+.glyphicon-share-alt:before{content:"\e095";}
+.glyphicon-resize-full:before{content:"\e096";}
+.glyphicon-resize-small:before{content:"\e097";}
+.glyphicon-exclamation-sign:before{content:"\e101";}
+.glyphicon-gift:before{content:"\e102";}
+.glyphicon-leaf:before{content:"\e103";}
+.glyphicon-eye-open:before{content:"\e105";}
+.glyphicon-eye-close:before{content:"\e106";}
+.glyphicon-warning-sign:before{content:"\e107";}
+.glyphicon-plane:before{content:"\e108";}
+.glyphicon-random:before{content:"\e110";}
+.glyphicon-comment:before{content:"\e111";}
+.glyphicon-magnet:before{content:"\e112";}
+.glyphicon-chevron-up:before{content:"\e113";}
+.glyphicon-chevron-down:before{content:"\e114";}
+.glyphicon-retweet:before{content:"\e115";}
+.glyphicon-shopping-cart:before{content:"\e116";}
+.glyphicon-folder-close:before{content:"\e117";}
+.glyphicon-folder-open:before{content:"\e118";}
+.glyphicon-resize-vertical:before{content:"\e119";}
+.glyphicon-resize-horizontal:before{content:"\e120";}
+.glyphicon-hdd:before{content:"\e121";}
+.glyphicon-bullhorn:before{content:"\e122";}
+.glyphicon-certificate:before{content:"\e124";}
+.glyphicon-thumbs-up:before{content:"\e125";}
+.glyphicon-thumbs-down:before{content:"\e126";}
+.glyphicon-hand-right:before{content:"\e127";}
+.glyphicon-hand-left:before{content:"\e128";}
+.glyphicon-hand-up:before{content:"\e129";}
+.glyphicon-hand-down:before{content:"\e130";}
+.glyphicon-circle-arrow-right:before{content:"\e131";}
+.glyphicon-circle-arrow-left:before{content:"\e132";}
+.glyphicon-circle-arrow-up:before{content:"\e133";}
+.glyphicon-circle-arrow-down:before{content:"\e134";}
+.glyphicon-globe:before{content:"\e135";}
+.glyphicon-tasks:before{content:"\e137";}
+.glyphicon-filter:before{content:"\e138";}
+.glyphicon-fullscreen:before{content:"\e140";}
+.glyphicon-dashboard:before{content:"\e141";}
+.glyphicon-heart-empty:before{content:"\e143";}
+.glyphicon-link:before{content:"\e144";}
+.glyphicon-phone:before{content:"\e145";}
+.glyphicon-usd:before{content:"\e148";}
+.glyphicon-gbp:before{content:"\e149";}
+.glyphicon-sort:before{content:"\e150";}
+.glyphicon-sort-by-alphabet:before{content:"\e151";}
+.glyphicon-sort-by-alphabet-alt:before{content:"\e152";}
+.glyphicon-sort-by-order:before{content:"\e153";}
+.glyphicon-sort-by-order-alt:before{content:"\e154";}
+.glyphicon-sort-by-attributes:before{content:"\e155";}
+.glyphicon-sort-by-attributes-alt:before{content:"\e156";}
+.glyphicon-unchecked:before{content:"\e157";}
+.glyphicon-expand:before{content:"\e158";}
+.glyphicon-collapse-down:before{content:"\e159";}
+.glyphicon-collapse-up:before{content:"\e160";}
+.glyphicon-log-in:before{content:"\e161";}
+.glyphicon-flash:before{content:"\e162";}
+.glyphicon-log-out:before{content:"\e163";}
+.glyphicon-new-window:before{content:"\e164";}
+.glyphicon-record:before{content:"\e165";}
+.glyphicon-save:before{content:"\e166";}
+.glyphicon-open:before{content:"\e167";}
+.glyphicon-saved:before{content:"\e168";}
+.glyphicon-import:before{content:"\e169";}
+.glyphicon-export:before{content:"\e170";}
+.glyphicon-send:before{content:"\e171";}
+.glyphicon-floppy-disk:before{content:"\e172";}
+.glyphicon-floppy-saved:before{content:"\e173";}
+.glyphicon-floppy-remove:before{content:"\e174";}
+.glyphicon-floppy-save:before{content:"\e175";}
+.glyphicon-floppy-open:before{content:"\e176";}
+.glyphicon-credit-card:before{content:"\e177";}
+.glyphicon-transfer:before{content:"\e178";}
+.glyphicon-cutlery:before{content:"\e179";}
+.glyphicon-header:before{content:"\e180";}
+.glyphicon-compressed:before{content:"\e181";}
+.glyphicon-earphone:before{content:"\e182";}
+.glyphicon-phone-alt:before{content:"\e183";}
+.glyphicon-tower:before{content:"\e184";}
+.glyphicon-stats:before{content:"\e185";}
+.glyphicon-sd-video:before{content:"\e186";}
+.glyphicon-hd-video:before{content:"\e187";}
+.glyphicon-subtitles:before{content:"\e188";}
+.glyphicon-sound-stereo:before{content:"\e189";}
+.glyphicon-sound-dolby:before{content:"\e190";}
+.glyphicon-sound-5-1:before{content:"\e191";}
+.glyphicon-sound-6-1:before{content:"\e192";}
+.glyphicon-sound-7-1:before{content:"\e193";}
+.glyphicon-copyright-mark:before{content:"\e194";}
+.glyphicon-registration-mark:before{content:"\e195";}
+.glyphicon-cloud-download:before{content:"\e197";}
+.glyphicon-cloud-upload:before{content:"\e198";}
+.glyphicon-tree-conifer:before{content:"\e199";}
+.glyphicon-tree-deciduous:before{content:"\e200";}
+.glyphicon-briefcase:before{content:"\1f4bc";}
+.glyphicon-calendar:before{content:"\1f4c5";}
+.glyphicon-pushpin:before{content:"\1f4cc";}
+.glyphicon-paperclip:before{content:"\1f4ce";}
+.glyphicon-camera:before{content:"\1f4f7";}
+.glyphicon-lock:before{content:"\1f512";}
+.glyphicon-bell:before{content:"\1f514";}
+.glyphicon-bookmark:before{content:"\1f516";}
+.glyphicon-fire:before{content:"\1f525";}
+.glyphicon-wrench:before{content:"\1f527";}
+</style>
+
+            <script>
+                L_NO_TOUCH = false;
+                L_DISABLE_3D = false;
+            </script>
+
+        
+    
+            
+        
+    
+            
+        
+    
+            
+        
+</head>
+<body>
+    
+    
+            <div class="folium-map" id="map_367d78937847ec35b75704ee0cf56d53" ></div>
+        
+</body>
+<script>
+    
+    
+            var map_367d78937847ec35b75704ee0cf56d53 = L.map(
+                "map_367d78937847ec35b75704ee0cf56d53",
+                {
+                    center: [15.117968622740067, 80.17548062223764],
+                    crs: L.CRS.EPSG3857,
+                    ...{
+  "zoom": 7,
+  "zoomControl": true,
+  "preferCanvas": false,
+}
+
+                }
+            );
+
+            
+
+        
+    
+            var tile_layer_7c8f046d121f471d3360c91b11950de6 = L.tileLayer(
+                "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+                {
+  "minZoom": 0,
+  "maxZoom": 19,
+  "maxNativeZoom": 19,
+  "noWrap": false,
+  "attribution": "\u0026copy; \u003ca href=\"https://www.openstreetmap.org/copyright\"\u003eOpenStreetMap\u003c/a\u003e contributors",
+  "subdomains": "abc",
+  "detectRetina": false,
+  "tms": false,
+  "opacity": 1,
+}
+
+            );
+        
+    
+            tile_layer_7c8f046d121f471d3360c91b11950de6.addTo(map_367d78937847ec35b75704ee0cf56d53);
+        
+    
+            var feature_group_f78fe0819e23cf87ef5bc67e6b67aeb9 = L.featureGroup(
+                [],
+                {
+}
+            );
+        
+    
+        function geo_json_17acc062d28f635b4a104f027634d3a1_styler(feature) {
+            switch(feature.id) {
+                default:
+                    return {"color": "#dc2626", "dashArray": "6, 6", "fillOpacity": 0.0, "weight": 2};
+            }
+        }
+
+        function geo_json_17acc062d28f635b4a104f027634d3a1_onEachFeature(feature, layer) {
+            (function propagate(parent){
+                if (typeof parent.eachLayer !== "function") {return;}
+                parent.eachLayer(function (child) {
+                    if (child.feature === undefined) { child.feature = feature; }
+                    propagate(child);
+                });
+            })(layer);
+
+            layer.on({
+            });
+        };
+        var geo_json_17acc062d28f635b4a104f027634d3a1 = L.geoJson(null, {
+                onEachFeature: geo_json_17acc062d28f635b4a104f027634d3a1_onEachFeature,
+            
+                style: geo_json_17acc062d28f635b4a104f027634d3a1_styler,
+            ...{
+}
+        });
+
+        function geo_json_17acc062d28f635b4a104f027634d3a1_add (data) {
+            geo_json_17acc062d28f635b4a104f027634d3a1
+                .addData(data);
+        }
+            geo_json_17acc062d28f635b4a104f027634d3a1_add({"features": [{"geometry": {"coordinates": [[[80.15094524397892, 13.096483105136956], [80.15087207761674, 13.11782138293047], [80.13186878008564, 13.117758029996043], [80.13194358339933, 13.096419858799095], [80.15094524397892, 13.096483105136956]]], "type": "Polygon"}, "id": "0", "type": "Feature"}], "type": "FeatureCollection"});
+
+        
+    
+            geo_json_17acc062d28f635b4a104f027634d3a1.bindTooltip(
+                `<div>
+                     Locked BBox: Ambattur Lake (206x236 px)
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+        var popup_a778e7dea686bcb29422d8062b04db29 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+        
+        
+        
+        
+            var html_fb092f5f31d2af4de3b09bdf09841b0d = $(`<div id="html_fb092f5f31d2af4de3b09bdf09841b0d" style="width: 100.0%; height: 100.0%;"><b>Ambattur Lake</b><br><code>chennai_ambattur_lake</code><br>Region: chennai | Split: <b>train</b><br>OSM area: 161.30 ha<br>JRC area: 182.86 ha<br>Core area: 190.05 ha<br>Buffered ROI: 281.91 ha<br>Locked grid: 206×236 px (EPSG:32644, 10 m/px)</div>`)[0];
+            
+                popup_a778e7dea686bcb29422d8062b04db29.setContent(html_fb092f5f31d2af4de3b09bdf09841b0d);
+            
+        
+        
+        
+
+        geo_json_17acc062d28f635b4a104f027634d3a1.bindPopup(popup_a778e7dea686bcb29422d8062b04db29)
+        ;
+
+        
+        
+        
+    
+    
+            geo_json_17acc062d28f635b4a104f027634d3a1.addTo(feature_group_f78fe0819e23cf87ef5bc67e6b67aeb9);
+        
+    
+        function geo_json_cfa60e96b3e0aae759242756a8992858_styler(feature) {
+            switch(feature.id) {
+                default:
+                    return {"color": "#dc2626", "dashArray": "6, 6", "fillOpacity": 0.0, "weight": 2};
+            }
+        }
+
+        function geo_json_cfa60e96b3e0aae759242756a8992858_onEachFeature(feature, layer) {
+            (function propagate(parent){
+                if (typeof parent.eachLayer !== "function") {return;}
+                parent.eachLayer(function (child) {
+                    if (child.feature === undefined) { child.feature = feature; }
+                    propagate(child);
+                });
+            })(layer);
+
+            layer.on({
+            });
+        };
+        var geo_json_cfa60e96b3e0aae759242756a8992858 = L.geoJson(null, {
+                onEachFeature: geo_json_cfa60e96b3e0aae759242756a8992858_onEachFeature,
+            
+                style: geo_json_cfa60e96b3e0aae759242756a8992858_styler,
+            ...{
+}
+        });
+
+        function geo_json_cfa60e96b3e0aae759242756a8992858_add (data) {
+            geo_json_cfa60e96b3e0aae759242756a8992858
+                .addData(data);
+        }
+            geo_json_cfa60e96b3e0aae759242756a8992858_add({"features": [{"geometry": {"coordinates": [[[80.21909246438966, 12.985392275442397], [80.21907438695881, 12.991179078629537], [80.20395298230639, 12.991133201237993], [80.20397140968922, 12.985346419176434], [80.21909246438966, 12.985392275442397]]], "type": "Polygon"}, "id": "0", "type": "Feature"}], "type": "FeatureCollection"});
+
+        
+    
+            geo_json_cfa60e96b3e0aae759242756a8992858.bindTooltip(
+                `<div>
+                     Locked BBox: Velachery Lake (164x64 px)
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+        var popup_7d0ac364646d30ab65054aff89d98563 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+        
+        
+        
+        
+            var html_c1053711301f795d03562f927897ab0e = $(`<div id="html_c1053711301f795d03562f927897ab0e" style="width: 100.0%; height: 100.0%;"><b>Velachery Lake</b><br><code>chennai_velachery_lake</code><br>Region: chennai | Split: <b>train</b><br>OSM area: 20.28 ha<br>JRC area: 16.20 ha<br>Core area: 22.85 ha<br>Buffered ROI: 58.46 ha<br>Locked grid: 164×64 px (EPSG:32644, 10 m/px)</div>`)[0];
+            
+                popup_7d0ac364646d30ab65054aff89d98563.setContent(html_c1053711301f795d03562f927897ab0e);
+            
+        
+        
+        
+
+        geo_json_cfa60e96b3e0aae759242756a8992858.bindPopup(popup_7d0ac364646d30ab65054aff89d98563)
+        ;
+
+        
+        
+        
+    
+    
+            geo_json_cfa60e96b3e0aae759242756a8992858.addTo(feature_group_f78fe0819e23cf87ef5bc67e6b67aeb9);
+        
+    
+        function geo_json_83ea52c418ecb80d88c44cbd15c58d13_styler(feature) {
+            switch(feature.id) {
+                default:
+                    return {"color": "#dc2626", "dashArray": "6, 6", "fillOpacity": 0.0, "weight": 2};
+            }
+        }
+
+        function geo_json_83ea52c418ecb80d88c44cbd15c58d13_onEachFeature(feature, layer) {
+            (function propagate(parent){
+                if (typeof parent.eachLayer !== "function") {return;}
+                parent.eachLayer(function (child) {
+                    if (child.feature === undefined) { child.feature = feature; }
+                    propagate(child);
+                });
+            })(layer);
+
+            layer.on({
+            });
+        };
+        var geo_json_83ea52c418ecb80d88c44cbd15c58d13 = L.geoJson(null, {
+                onEachFeature: geo_json_83ea52c418ecb80d88c44cbd15c58d13_onEachFeature,
+            
+                style: geo_json_83ea52c418ecb80d88c44cbd15c58d13_styler,
+            ...{
+}
+        });
+
+        function geo_json_83ea52c418ecb80d88c44cbd15c58d13_add (data) {
+            geo_json_83ea52c418ecb80d88c44cbd15c58d13
+                .addData(data);
+        }
+            geo_json_83ea52c418ecb80d88c44cbd15c58d13_add({"features": [{"geometry": {"coordinates": [[[80.16244626956339, 17.240648631892668], [80.16240142500145, 17.2505908263037], [80.14998518438647, 17.250538717124904], [80.15003069351337, 17.240596554570928], [80.16244626956339, 17.240648631892668]]], "type": "Polygon"}, "id": "0", "type": "Feature"}], "type": "FeatureCollection"});
+
+        
+    
+            geo_json_83ea52c418ecb80d88c44cbd15c58d13.bindTooltip(
+                `<div>
+                     Locked BBox: Lakaram Lake (Khammam) (132x110 px)
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+        var popup_97fc2e65713276ea818efeb662b07aab = L.popup({
+  "maxWidth": 300,
+});
+
+        
+        
+        
+        
+        
+            var html_1d8840f81e2620739a635d87e1a59e11 = $(`<div id="html_1d8840f81e2620739a635d87e1a59e11" style="width: 100.0%; height: 100.0%;"><b>Lakaram Lake (Khammam)</b><br><code>guntur_lakaram_lake</code><br>Region: guntur_200km | Split: <b>test</b><br>OSM area: 29.02 ha<br>JRC area: 28.36 ha<br>Core area: 32.23 ha<br>Buffered ROI: 70.81 ha<br>Locked grid: 132×110 px (EPSG:32644, 10 m/px)</div>`)[0];
+            
+                popup_97fc2e65713276ea818efeb662b07aab.setContent(html_1d8840f81e2620739a635d87e1a59e11);
+            
+        
+        
+        
+
+        geo_json_83ea52c418ecb80d88c44cbd15c58d13.bindPopup(popup_97fc2e65713276ea818efeb662b07aab)
+        ;
+
+        
+        
+        
+    
+    
+            geo_json_83ea52c418ecb80d88c44cbd15c58d13.addTo(feature_group_f78fe0819e23cf87ef5bc67e6b67aeb9);
+        
+    
+            feature_group_f78fe0819e23cf87ef5bc67e6b67aeb9.addTo(map_367d78937847ec35b75704ee0cf56d53);
+        
+    
+            var feature_group_3840e1dfd3cfcae64f70a32c023d1438 = L.featureGroup(
+                [],
+                {
+}
+            );
+        
+    
+        function geo_json_aa1622b744e1b6d139b65b49b2de1bb7_styler(feature) {
+            switch(feature.id) {
+                default:
+                    return {"color": "#ea580c", "fillColor": "#fb923c", "fillOpacity": 0.08, "weight": 2};
+            }
+        }
+
+        function geo_json_aa1622b744e1b6d139b65b49b2de1bb7_onEachFeature(feature, layer) {
+            (function propagate(parent){
+                if (typeof parent.eachLayer !== "function") {return;}
+                parent.eachLayer(function (child) {
+                    if (child.feature === undefined) { child.feature = feature; }
+                    propagate(child);
+                });
+            })(layer);
+
+            layer.on({
+            });
+        };
+        var geo_json_aa1622b744e1b6d139b65b49b2de1bb7 = L.geoJson(null, {
+                onEachFeature: geo_json_aa1622b744e1b6d139b65b49b2de1bb7_onEachFeature,
+            
+                style: geo_json_aa1622b744e1b6d139b65b49b2de1bb7_styler,
+            ...{
+}
+        });
+
+        function geo_json_aa1622b744e1b6d139b65b49b2de1bb7_add (data) {
+            geo_json_aa1622b744e1b6d139b65b49b2de1bb7
+                .addData(data);
+        }
+            geo_json_aa1622b744e1b6d139b65b49b2de1bb7_add({"features": [{"geometry": {"coordinates": [[[80.13327168873352, 13.109748710979066], [80.13322735821936, 13.109742265660753], [80.13313694094147, 13.109737911938927], [80.13286744734063, 13.109737912000364], [80.13277703006703, 13.109742265763494], [80.13268748355173, 13.109755285177135], [80.132599670168, 13.109776844857882], [80.13251443559872, 13.109806737175688], [80.13243260069227, 13.109844674253424], [80.13235495355764, 13.109890290739155], [80.13228224197472, 13.10994314732462], [80.13221516619302, 13.11000273497581], [80.13215437218793, 13.110068479835123], [80.13210044543975, 13.110139748747743], [80.13205390529511, 13.110215855359115], [80.13201519996534, 13.110296066724707], [80.13198470220975, 13.11037961036855], [80.13196270574565, 13.110465681722417], [80.13194942241923, 13.110553451874168], [80.1319449801652, 13.110642075550514], [80.13194497815648, 13.111181064595531], [80.13194941974768, 13.111269688149306], [80.13196270242597, 13.111357458243928], [80.13198469828149, 13.111443529606873], [80.13201519549132, 13.111527073324408], [80.13205390035922, 13.111607284824542], [80.13210044014362, 13.111683391625538], [80.13215436664716, 13.111754660775476], [80.13221516053281, 13.111820405911091], [80.13228223632531, 13.111879993867944], [80.13235494804948, 13.111932850778341], [80.13243259545133, 13.111978467598124], [80.13251443074195, 13.11201640500923], [80.13259966579925, 13.11204629765069], [80.13268747975822, 13.112067857637427], [80.13277702691656, 13.112080877332845], [80.13286744487951, 13.112085231348594], [80.13328882094474, 13.112085231981597], [80.13329313851965, 13.112089901179758], [80.13336021452295, 13.112149489153953], [80.13343292647052, 13.112202346061524], [80.13351057410483, 13.112247962857335], [80.13359240963324, 13.11228590022267], [80.1336776449298, 13.112315792796279], [80.13376545912558, 13.112337352693164], [80.13385500651428, 13.112350372277183], [80.13391008292591, 13.112353024361324], [80.13394035955665, 13.1124157690225], [80.1339868995753, 13.1124918758899], [80.13404082634877, 13.11256314509477], [80.13410162053677, 13.112628890272376], [80.1341686966603, 13.11268847825703], [80.13424140874011, 13.11274133517998], [80.13431905651784, 13.112786951996268], [80.13440089219993, 13.11282488938725], [80.13448612765949, 13.112854781991675], [80.13457394202648, 13.112876341924418], [80.13466348959352, 13.112889361549131], [80.13475390796079, 13.112893715477972], [80.13529289910036, 13.112893715600558], [80.13538331747607, 13.11288936171282], [80.13547286505973, 13.112876342127985], [80.13556067945116, 13.112854782232347], [80.13556239269988, 13.112854181386636], [80.13556410593365, 13.11285478222799], [80.13565192032264, 13.112876342165613], [80.13574146791204, 13.112889361793261], [80.13583188630182, 13.112893715723065], [80.13637087744141, 13.112893715845496], [80.1364612958416, 13.112889361956553], [80.13655084344953, 13.112876342368168], [80.13663865786474, 13.112854782466664], [80.13672389337896, 13.11282488988702], [80.13680572912105, 13.112786952513144], [80.1368833769627, 13.112741335705318], [80.13695608910884, 13.112688478781466], [80.13702316529941, 13.112628890786118], [80.13708395955342, 13.112563145587917], [80.13713788639018, 13.11249187635275], [80.13717936021195, 13.112424054287823], [80.1372208340666, 13.112491876432621], [80.13727476091772, 13.112563145710759], [80.13733555519269, 13.112628890951695], [80.13740263141126, 13.112688478988677], [80.1374753435928, 13.11274133595204], [80.13747960815947, 13.112743841315218], [80.13749032768429, 13.112761370923371], [80.1375442545643, 13.112832640186832], [80.13760504887196, 13.112898385418381], [80.13767212512712, 13.112957973451834], [80.13774483734933, 13.113010830418006], [80.13782248527883, 13.113056447271527], [80.1378738506629, 13.113080259216936], [80.13787384761144, 13.11387601032344], [80.13787828925501, 13.113964634089447], [80.1378885864412, 13.114032675704271], [80.13787454108673, 13.11404515286006], [80.13781374596469, 13.114110897797355], [80.1377598182244, 13.114182166799349], [80.13771327722237, 13.114258273510172], [80.13767457117854, 13.11433848498389], [80.13764407285929, 13.11442202874299], [80.13762207598755, 13.114508100217625], [80.13760879241359, 13.114595870493964], [80.1376043500746, 13.114684494296975], [80.13760434906992, 13.114953988819885], [80.13760879074407, 13.11504261253214], [80.13762207366419, 13.115130382782299], [80.13764406991797, 13.115216454295217], [80.13767456767839, 13.115299998154637], [80.13771327324349, 13.11538020978613], [80.13775981386452, 13.115456316705686], [80.13781374133542, 13.115527585959272], [80.13787453630923, 13.11559333118172], [80.13794161329938, 13.115652919206928], [80.13801432631834, 13.115705776165786], [80.13809197509872, 13.115751393013001], [80.1381738118373, 13.115789330429667], [80.13825904839709, 13.115819223054286], [80.13834686389748, 13.115840783001563], [80.13843641262021, 13.115853802635025], [80.13852683215431, 13.115858156566743], [80.13867870161044, 13.115858156715264], [80.13868301922238, 13.115862825883273], [80.1387500962992, 13.115922413919318], [80.13882280941209, 13.115975270887777], [80.13890045829277, 13.11602088774328], [80.13895181764576, 13.11604469660219], [80.13895181666098, 13.11630146165267], [80.13895625835507, 13.11639008542196], [80.13896323863014, 13.11643620911704], [80.13895625802755, 13.116482332603221], [80.13895181565616, 13.116570956393328], [80.1389518146513, 13.11684045091634], [80.1389562563638, 13.116929074675722], [80.13896953939863, 13.117016844971976], [80.13899153584231, 13.117102916528948], [80.13902203386584, 13.117186460429378], [80.13906073976453, 13.117266672097903], [80.13910728078613, 13.117342779049629], [80.1391612087205, 13.11741404832972], [80.13922200421578, 13.117479793572278], [80.13928908178003, 13.117539381610579], [80.13936179541973, 13.117592238574995], [80.13943944486104, 13.117637855419842], [80.1395212822939, 13.117675792825924], [80.13960651957402, 13.117705685431611], [80.13969433581333, 13.117727245351588], [80.13978388528591, 13.117740264949502], [80.13987430557296, 13.117744618837689], [80.14014380114311, 13.117744618898627], [80.1402342214364, 13.11774026505122], [80.14032377092329, 13.117727245492693], [80.14041158718459, 13.117705685609192], [80.14041329517909, 13.117705086618896], [80.1404150025099, 13.11770568537887], [80.14050281868751, 13.117727245366083], [80.14059236810452, 13.117740265042684], [80.14068278834385, 13.11774461902044], [80.1414912750544, 13.117744619203023], [80.14158169531214, 13.117740265265411], [80.14167124475549, 13.117727245626394], [80.14175906096689, 13.117705685672709], [80.1418442982213, 13.117675793039705], [80.14192613563132, 13.117637855611637], [80.14200378505313, 13.117592238749069], [80.14207649867687, 13.117539381770174], [80.14214357622872, 13.117479793719701], [80.14220437171498, 13.11741404846645], [80.14225829964346, 13.11734277917645], [80.14226902206956, 13.11732524515912], [80.1422732786027, 13.117322744565122], [80.14234599223569, 13.117269887590862], [80.142413069799, 13.117210299531973], [80.14247386529799, 13.11714455425812], [80.14252779323952, 13.117073284936376], [80.14253851566379, 13.117055750917165], [80.14254277266411, 13.117053250045938], [80.14261548622277, 13.117000393067036], [80.14268256371753, 13.11694080500291], [80.14274335915438, 13.116875059723279], [80.14279728704079, 13.116803790395279], [80.14280800927705, 13.11678625666405], [80.14281226672558, 13.11678375552674], [80.14288498020991, 13.116730898543192], [80.14295205763611, 13.116671310473834], [80.14301285301083, 13.116605565188431], [80.14306678084212, 13.116534295854171], [80.14311332177806, 13.116458188837761], [80.14315202760828, 13.116377977095151], [80.14318252558033, 13.116294433112623], [80.14320452198923, 13.116208361467175], [80.14321780500582, 13.116120591077873], [80.14322224671642, 13.116031967222833], [80.14322224571164, 13.115762472575625], [80.14321780334218, 13.115673848689859], [80.14320451968969, 13.115586078332678], [80.143189996244, 13.115529249877387], [80.14336423123545, 13.115505316564182], [80.14345472321645, 13.11548833245374], [80.1435430352769, 13.115462585421215], [80.1436282864423, 13.11542833231083], [80.14370962627349, 13.115385914820854], [80.14378624335077, 13.115335756094858], [80.14385737336836, 13.115278356500447], [80.14395626872773, 13.115190069904747], [80.14396046569291, 13.115188494913605], [80.14406496599472, 13.115143594783595], [80.14414245835728, 13.115105960545886], [80.14421601440161, 13.115061378832346], [80.14428498763036, 13.115010241480471], [80.14434877182663, 13.11495299794643], [80.14440680638201, 13.114890151354611], [80.14445858122396, 13.114822254075447], [80.14453598106579, 13.114710153838677], [80.14458111294195, 13.114637674045914], [80.1446191087954, 13.114561364168463], [80.14464963352586, 13.114481897225913], [80.14467241792592, 13.114399974081184], [80.14468726105515, 13.114316317259165], [80.14469403201204, 13.11423166457429], [80.14470077228248, 13.114020418792485], [80.14475332073293, 13.113701274264411], [80.14491031277328, 13.113205537147506], [80.14493831839874, 13.113091392953173], [80.1449887174024, 13.11280539271595], [80.14499956860485, 13.112719449005104], [80.14500198146234, 13.11263288198376], [80.14499834893955, 13.112580987755734], [80.14533853727607, 13.112071719616512], [80.14539935290928, 13.112053533634944], [80.14548555527111, 13.112018058636828], [80.14556765143136, 13.111974213634792], [80.14564479811733, 13.111922448995095], [80.14571620289756, 13.111863296432661], [80.14578113232174, 13.111797363549265], [80.1458389194545, 13.111725327592268], [80.14588897072603, 13.111647928497899], [80.14624651094945, 13.111027586146083], [80.14709190467026, 13.110105844998925], [80.1478687341376, 13.109883817905985], [80.14795207535734, 13.109855698595272], [80.14803229810747, 13.109819911336274], [80.14810866998171, 13.109776782854508], [80.14818049373191, 13.109726706898355], [80.14824711363391, 13.109670140644136], [80.1483079214741, 13.109607600522176], [80.14836236210219, 13.109539657501859], [80.14840993849964, 13.109466931878746], [80.14845021631697, 13.109390087611402], [80.14848282783926, 13.10930982625956], [80.14850747534294, 13.109226880579069], [80.14852393381376, 13.109142007831984], [80.14853205300072, 13.109055982873016], [80.14855055149485, 13.108648382715236], [80.14854736781214, 13.10852310050865], [80.14853396241753, 13.108384117282899], [80.14854434754734, 13.108376567848442], [80.14861142280269, 13.108316979661868], [80.14867221621056, 13.108251234246996], [80.14872614229799, 13.1081799647722], [80.14877268172994, 13.108103857605473], [80.1488113863105, 13.10802364570415], [80.14884188329933, 13.107940101555966], [80.14886387900093, 13.107854029739443], [80.14887716159296, 13.107766259175222], [80.14888160316583, 13.107677635143018], [80.14888160015366, 13.106869151202602], [80.14887715793208, 13.10678052713603], [80.1488638747335, 13.106692756600276], [80.14884187849175, 13.106606684873276], [80.14883931293606, 13.106599656849882], [80.1488418784952, 13.10659262865703], [80.14886387407714, 13.106506556831627], [80.14887715659692, 13.106418786258356], [80.14888159814566, 13.106330162217002], [80.14888159767658, 13.106201216648694], [80.14890973592826, 13.106144484810653], [80.14894759003364, 13.1061389809348], [80.14903540233209, 13.106117420954389], [80.14912063579155, 13.106087528265466], [80.14920246956066, 13.10604959075301], [80.14928011553008, 13.106003973778659], [80.14935282592273, 13.105951116661954], [80.14941990049546, 13.105891528449314], [80.14948069328278, 13.105825783011497], [80.14953461881815, 13.105754513516722], [80.14958115777206, 13.105678406332768], [80.14961986195354, 13.105598194416704], [80.14965035862629, 13.105514650255946], [80.149672354098, 13.105428578428665], [80.14968563654871, 13.1053408078551], [80.14969007807024, 13.10525218381457], [80.14969007803438, 13.105242470614904], [80.14973688478369, 13.105227549119743], [80.14982445343836, 13.105189384732137], [80.15009455414602, 13.10505478434229], [80.15017012147806, 13.105012620095394], [80.15024130265972, 13.10496366884797], [80.1503074652019, 13.10490836556368], [80.15057446537107, 13.104662964927748], [80.15063634266544, 13.104600330602429], [80.15069177761129, 13.104532145792682], [80.15074025475587, 13.104459044509884], [80.15078132334438, 13.104381706480387], [80.15081460151087, 13.104300850825036], [80.15083977982906, 13.104217229372367], [80.15085662418907, 13.10413161966771], [80.15086497797417, 13.104044817743189], [80.15086476351654, 13.10395763071585], [80.15085598281935, 13.10387086928274], [80.15083871753762, 13.103785340182734], [80.15076805017615, 13.103506607984587], [80.15076804862669, 13.103096227009997], [80.15076360647082, 13.10300760287648], [80.15075032346853, 13.102919832274406], [80.15072832755178, 13.102833760482357], [80.150697830562, 13.10275021641755], [80.15065912620977, 13.102670004653], [80.15061258724589, 13.102593897669097], [80.15055866187122, 13.102522628414349], [80.15049855161563, 13.102457621020406], [80.150498550969, 13.10228774325437], [80.15049410882794, 13.102199119121265], [80.15048082586993, 13.102111348519607], [80.15045883002644, 13.10202527672796], [80.15042833313827, 13.101941732663542], [80.15038962891497, 13.101861520899362], [80.15034309010609, 13.101785413915806], [80.15028916491104, 13.101714144661393], [80.15022905395803, 13.101649136296986], [80.15022905331145, 13.101479259498742], [80.15022461118521, 13.101390635366057], [80.15021132827144, 13.10130286476481], [80.15018933250123, 13.101216792973569], [80.15015883571463, 13.101133248909546], [80.15012013162027, 13.101053037145736], [80.1500735929664, 13.100976930162538], [80.15001966795096, 13.100905660908454], [80.14995955630067, 13.100840651573758], [80.14995955565414, 13.100670775743112], [80.1499551135427, 13.10058215161085], [80.1499418306732, 13.10049438101002], [80.14991983497626, 13.100408309219182], [80.14988933829125, 13.100324765155552], [80.14985063432579, 13.100244553392121], [80.14980409582692, 13.10016844640928], [80.14975017099108, 13.10009717715553], [80.14969005864344, 13.10003216685046], [80.14969005799695, 13.099862291987487], [80.14968561589731, 13.099773667825664], [80.14967233306308, 13.099685897196133], [80.14965033742465, 13.099599825378316], [80.1496198408209, 13.099516281290235], [80.14958113695896, 13.099436069505668], [80.14953459858508, 13.099359962505734], [80.14948067389479, 13.099288693239597], [80.14941988221629, 13.099222948065881], [80.14935280900896, 13.099163360142843], [80.14928010022489, 13.099110503330847], [80.14920245608805, 13.099064886665976], [80.14915041162254, 13.099040758846636], [80.14914662361167, 13.098965184106309], [80.14913334083155, 13.098877413512172], [80.1491113452826, 13.098791341727896], [80.14908084880275, 13.098707797670636], [80.14904214509767, 13.098627585913311], [80.14899560691188, 13.098551478936274], [80.14894168243879, 13.098480209687953], [80.14888089100418, 13.098414464526343], [80.14881381806464, 13.098354876609154], [80.14874110956924, 13.098302019796307], [80.14873682268433, 13.098299501201515], [80.14872611146305, 13.098281984406222], [80.14867218705281, 13.098210715155957], [80.14861139568818, 13.09814496999238], [80.1485443228251, 13.098085382073254], [80.14847161441199, 13.098032525258585], [80.14846732703981, 13.098030006374595], [80.14845661599236, 13.098012489844171], [80.14840269164438, 13.097941220597193], [80.1483419003499, 13.097875475436641], [80.14827482756426, 13.097815887520266], [80.14820211923508, 13.097763030708037], [80.14819783139427, 13.097760511545923], [80.14818712052173, 13.09774299528212], [80.148133196236, 13.097671726038433], [80.14807240501172, 13.097605980880916], [80.1480053323035, 13.097546392967292], [80.14793262405826, 13.097493536157502], [80.14792833573917, 13.09749101671161], [80.14791762494863, 13.097473500569803], [80.14786370069115, 13.097402231316686], [80.14780290949966, 13.097336486154799], [80.14773583682891, 13.09727689824234], [80.14766312862588, 13.097224041439626], [80.14758548510903, 13.09717842478269], [80.14750365402493, 13.097140487581148], [80.14741842344709, 13.097110595187573], [80.14733061418667, 13.097089035479074], [80.14727710890725, 13.097081255848897], [80.14726391970642, 13.09706699181225], [80.14719684715755, 13.097007403908117], [80.14712413908502, 13.096954547106748], [80.14711984976067, 13.096952027064667], [80.14710913875614, 13.096934510577697], [80.14705521442256, 13.096863241259616], [80.14699442315127, 13.096797496063783], [80.14692735040012, 13.096737908151296], [80.1468546421195, 13.096685051384814], [80.14677699853146, 13.096639434802087], [80.14669516738631, 13.096601497713808], [80.14660993676135, 13.096571605472937], [80.14652212747157, 13.096550045956294], [80.14643258516485, 13.096537026792264], [80.14634217217831, 13.096532673361295], [80.14418622336326, 13.09653267384589], [80.14409581042531, 13.096537027315351], [80.14400626817482, 13.096550046512426], [80.14391845894806, 13.096571606055216], [80.14383322839184, 13.09660149831403], [80.14375139731978, 13.096639435410955], [80.14367375380765, 13.096685051992162], [80.14360104560402, 13.096737908746393], [80.1435339729291, 13.096797496635624], [80.14352965124087, 13.09680217050629], [80.14203026668116, 13.096802168935591], [80.14193985369347, 13.096806522402666], [80.14185031139371, 13.096819541592522], [80.14176250211864, 13.09684110112332], [80.14167727151555, 13.096870993365494], [80.14159544039848, 13.096908930441286], [80.14151779684367, 13.096954546997067], [80.14144508860005, 13.097007403721822], [80.14137801588828, 13.097066991577819], [80.14137369374127, 13.097071665939456], [80.13960481590559, 13.097071664087462], [80.1395144028414, 13.097076017507568], [80.13942486046176, 13.097089036651328], [80.13933705110475, 13.097110596137263], [80.13925182041905, 13.097140488336086], [80.13916998922004, 13.097178425370265], [80.13909234558527, 13.097224041886328], [80.13901963726497, 13.097276898573343], [80.13895256448099, 13.097336486393585], [80.13889177318332, 13.09740223148474], [80.13883784882935, 13.097473500686347], [80.13879131074546, 13.09754960763735], [80.13875260712553, 13.097629819386022], [80.13872211071443, 13.097713363448523], [80.13870011521804, 13.097799435248275], [80.1386868324744, 13.097887205864362], [80.13868239041332, 13.097975830014475], [80.13868238941004, 13.09824532453748], [80.13868683078913, 13.098333948417073], [80.13870011282594, 13.098421718832341], [80.13872210761659, 13.098507790505977], [80.13875260334797, 13.098591334519599], [80.13879130633745, 13.098671546296758], [80.13883784386083, 13.098747653351529], [80.1388917677416, 13.09881892272808], [80.13895188156958, 13.09888393577964], [80.138951880923, 13.099053808230904], [80.13895632230802, 13.09914243208518], [80.13896960437509, 13.09923020247648], [80.13899159922006, 13.099316274128228], [80.13902209502947, 13.099399818122741], [80.13906079812011, 13.09948002988423], [80.139107335767, 13.099556136927369], [80.13916125979271, 13.099627406296882], [80.13922205088338, 13.09969315162641], [80.1392891235898, 13.099752739748782], [80.13936183196564, 13.099805596793905], [80.13943947578814, 13.099851213715615], [80.13952130730182, 13.099889151194251], [80.13960653841986, 13.099919043867697], [80.13969434831405, 13.099940603850165], [80.13974785095805, 13.099948383199171], [80.1397610394527, 13.099962646477103], [80.13982811228014, 13.100022234603136], [80.13990082078492, 13.100075091645357], [80.13997846474267, 13.100120708557315], [80.14006029639616, 13.100158646019198], [80.14014552765673, 13.100188538668823], [80.14023333769435, 13.100210098620472], [80.14032288084279, 13.100223118237473], [80.14041329474418, 13.100227472131998], [80.14068279031297, 13.100227472192909], [80.1407732042206, 13.100223118339143], [80.14086274738332, 13.100210098761504], [80.14095055744292, 13.100188538846314], [80.14103578873244, 13.100158646228829], [80.14111762042083, 13.100120708793527], [80.14119526441829, 13.100075091901548], [80.14126797296619, 13.100022234871938], [80.14133504583866, 13.099962646750615], [80.14139583708621, 13.099896901407842], [80.14141736757756, 13.099868445434314], [80.14141704806943, 13.09986932071242], [80.14139505248697, 13.099955392339343], [80.14138176969306, 13.100043162769529], [80.14137732761728, 13.100131786727], [80.14137732561029, 13.100670775773386], [80.1413817670329, 13.100759399698337], [80.14139504920618, 13.10084717015879], [80.14139569391257, 13.100849693048389], [80.14131131719792, 13.100861961176745], [80.14122350669844, 13.100883520855877], [80.1411382749225, 13.100913413209296], [80.1410564426927, 13.100951350359145], [80.1409787980933, 13.100996966952303], [80.14090608888085, 13.101049823678869], [80.14083901528294, 13.101109411502787], [80.14077822325484, 13.101175156564015], [80.14072429825858, 13.101246425704932], [80.14067775962465, 13.101322532567846], [80.14064830355187, 13.101383578338453], [80.14014380311006, 13.101383577627669], [80.14005338859185, 13.101387931223993], [80.13996384478874, 13.10140095051707], [80.13987603405023, 13.101422510124316], [80.13979080203595, 13.10145240241585], [80.13970896957187, 13.101490339514019], [80.1396313247456, 13.101535956065733], [80.1395586153168, 13.101588812760907], [80.1394915415161, 13.101648400563121], [80.13948722146827, 13.101653072573509], [80.13933531837054, 13.101653072414443], [80.13924490383816, 13.101657426098427], [80.13915536002933, 13.101670445464611], [80.1390675492924, 13.101692005129891], [80.13898231728588, 13.101721897464104], [80.13890048483451, 13.101759834589577], [80.13882284002472, 13.101805451153448], [80.13875013061501, 13.101858307846117], [80.13868305683485, 13.101917895631876], [80.13862226464123, 13.10198364065107], [80.13856833949775, 13.102054909746522], [80.13855762532998, 13.102072431085645], [80.13855334436566, 13.10207494616571], [80.13848063496187, 13.102127802871605], [80.13841356119126, 13.102187390658397], [80.13835276900996, 13.102253135667105], [80.13829884388075, 13.102324404741381], [80.13825230513478, 13.102400511525019], [80.13821360096995, 13.102480723071734], [80.13818310413443, 13.1025642669037], [80.13816110833663, 13.102650338450777], [80.13814782541643, 13.102738108798848], [80.13814338330461, 13.10282673267261], [80.1381433823151, 13.103102763864326], [80.13807135013558, 13.103069370384262], [80.13798611759339, 13.10303947814883], [80.13789830631885, 13.103017918595354], [80.13780876197727, 13.103004899352143], [80.13771834692355, 13.103000545800159], [80.13637087891661, 13.103000546105926], [80.13628046389165, 13.103004899697849], [80.13619091958672, 13.10301791897763], [80.13610310835618, 13.103039478562815], [80.13601787586445, 13.103069370823718], [80.13593604294216, 13.10310730788297], [80.1358583976813, 13.103152924387839], [80.13578568784578, 13.103205781028661], [80.13571861367016, 13.103265368769529], [80.13565782111615, 13.103331113750416], [80.13560389565166, 13.103402382813613], [80.13555735661232, 13.10347848960125], [80.13551865220008, 13.103558701165104], [80.13548815516643, 13.103642245025195], [80.13546615922245, 13.103728316609034], [80.13545551077118, 13.103798678570572], [80.13544911701389, 13.1038043586916], [80.13538832448126, 13.103870103635685], [80.13533439903922, 13.103941372640213], [80.13528786002183, 13.104017479349725], [80.1352491556296, 13.10409769081875], [80.13523420498966, 13.104138646719722], [80.13520938962871, 13.104147349815527], [80.13512755649606, 13.104185286915957], [80.13504991104206, 13.104230903439367], [80.1349772010309, 13.104283760076834], [80.13491012669739, 13.104343347793534], [80.13489693376121, 13.104357615445988], [80.13484344446402, 13.1043653925449], [80.13475563289909, 13.104386952217643], [80.13467040009243, 13.104416844543222], [80.13458856687613, 13.104454781644193], [80.13451092134353, 13.104500398168119], [80.13443821125975, 13.104553254805987], [80.1343711368604, 13.104612842522888], [80.13431034410807, 13.104678587460114], [80.13425641847148, 13.104749856461593], [80.13420987928698, 13.104825963171344], [80.134171174757, 13.104906174643299], [80.1341406776335, 13.104989718399828], [80.13411868162785, 13.105075789870975], [80.13410539858207, 13.10516356014279], [80.13410095642826, 13.105252183940143], [80.1341009514085, 13.106599656553472], [80.13410539292033, 13.106688280282814], [80.13411237292608, 13.106734404049776], [80.13410802665932, 13.106763122637357], [80.13410163647768, 13.106768799512954], [80.13404084323764, 13.106834544424904], [80.1339869171689, 13.106905813394384], [80.1339403776116, 13.106981920066227], [80.13390167277143, 13.107062131495256], [80.13387117540307, 13.107145675204817], [80.13384917922005, 13.107231746625986], [80.13383589606593, 13.107319516845896], [80.13383210740352, 13.107395102382657], [80.13378007773113, 13.107419222567428], [80.13370243133086, 13.107464839077132], [80.13362972043564, 13.107517695690364], [80.13356264528832, 13.107577283372875], [80.13350185185823, 13.107643028266741], [80.13344792562009, 13.107714297216827], [80.13340138591565, 13.107790403868199], [80.13336268095198, 13.107870615275953], [80.13333218348488, 13.107954158963707], [80.13331018722886, 13.108040230362812], [80.13329690402811, 13.108128000560693], [80.13329246181617, 13.108216624283605], [80.13329245980785, 13.108755613328833], [80.13329690136317, 13.108844236989203], [80.13331018393386, 13.108932007188235], [80.13333217961097, 13.109018078651237], [80.13336267657303, 13.109101622462395], [80.13340138112575, 13.109181834047714], [80.13344792053009, 13.109257940923609], [80.13350184659174, 13.109329210136423], [80.13356263997723, 13.109394955321356], [80.13356902767397, 13.1094006299959], [80.13357967650526, 13.109470996449328], [80.1336016722486, 13.109557067939514], [80.13363216930107, 13.109640611775118], [80.13364333509706, 13.109663751792466], [80.13362971556415, 13.109673652306642], [80.13356263979318, 13.109733239978494], [80.13355831956417, 13.109737912036438], [80.13340643749558, 13.10973791187751], [80.13331602014571, 13.109742265552365], [80.13327168873352, 13.109748710979066]]], "type": "Polygon"}, "id": "0", "type": "Feature"}], "type": "FeatureCollection"});
+
+        
+    
+            geo_json_aa1622b744e1b6d139b65b49b2de1bb7.bindTooltip(
+                `<div>
+                     100 m Buffer: Ambattur Lake
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+        var popup_a9968e0726e0e1f4061b1d5f2a03eeb0 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+        
+        
+        
+        
+            var html_59b3f148171e4acf812ee1e025136f2f = $(`<div id="html_59b3f148171e4acf812ee1e025136f2f" style="width: 100.0%; height: 100.0%;"><b>Ambattur Lake</b><br><code>chennai_ambattur_lake</code><br>Region: chennai | Split: <b>train</b><br>OSM area: 161.30 ha<br>JRC area: 182.86 ha<br>Core area: 190.05 ha<br>Buffered ROI: 281.91 ha<br>Locked grid: 206×236 px (EPSG:32644, 10 m/px)</div>`)[0];
+            
+                popup_a9968e0726e0e1f4061b1d5f2a03eeb0.setContent(html_59b3f148171e4acf812ee1e025136f2f);
+            
+        
+        
+        
+
+        geo_json_aa1622b744e1b6d139b65b49b2de1bb7.bindPopup(popup_a9968e0726e0e1f4061b1d5f2a03eeb0)
+        ;
+
+        
+        
+        
+    
+    
+            geo_json_aa1622b744e1b6d139b65b49b2de1bb7.addTo(feature_group_3840e1dfd3cfcae64f70a32c023d1438);
+        
+    
+        function geo_json_7984f306793d11e8946c4b9db5364655_styler(feature) {
+            switch(feature.id) {
+                default:
+                    return {"color": "#ea580c", "fillColor": "#fb923c", "fillOpacity": 0.08, "weight": 2};
+            }
+        }
+
+        function geo_json_7984f306793d11e8946c4b9db5364655_onEachFeature(feature, layer) {
+            (function propagate(parent){
+                if (typeof parent.eachLayer !== "function") {return;}
+                parent.eachLayer(function (child) {
+                    if (child.feature === undefined) { child.feature = feature; }
+                    propagate(child);
+                });
+            })(layer);
+
+            layer.on({
+            });
+        };
+        var geo_json_7984f306793d11e8946c4b9db5364655 = L.geoJson(null, {
+                onEachFeature: geo_json_7984f306793d11e8946c4b9db5364655_onEachFeature,
+            
+                style: geo_json_7984f306793d11e8946c4b9db5364655_styler,
+            ...{
+}
+        });
+
+        function geo_json_7984f306793d11e8946c4b9db5364655_add (data) {
+            geo_json_7984f306793d11e8946c4b9db5364655
+                .addData(data);
+        }
+            geo_json_7984f306793d11e8946c4b9db5364655_add({"features": [{"geometry": {"coordinates": [[[80.20561841407765, 12.98932760115489], [80.20562627393093, 12.989337858515253], [80.20568541510066, 12.98940142384978], [80.20575045010202, 12.989459188321314], [80.20582078994987, 12.989510628785926], [80.20589579761447, 12.989555279372665], [80.20597479379086, 12.98959273570282], [80.20605706305089, 12.989622658552298], [80.20614186032277, 12.989644776923903], [80.20622841763895, 12.989658890501717], [80.20631595109137, 12.989664871465338], [80.20640366793123, 12.989662665647534], [80.20848966373266, 12.98951257034569], [80.20855632841719, 12.989844651176217], [80.20857808990576, 12.98993060028404], [80.20860832096896, 12.990014049526852], [80.20864673161485, 12.990094198393113], [80.2086929533855, 12.990170278030318], [80.20874654289115, 12.990241558620554], [80.20880698606346, 12.990307356381608], [80.20887370308675, 12.990367040126486], [80.20894605395983, 12.990420037318405], [80.20902334463553, 12.990465839563205], [80.20910483367857, 12.990504007486397], [80.2091897393781, 12.990534174948154], [80.20927724724673, 12.99055605255576], [80.20936651783393, 12.990569430439791], [80.20945669477899, 12.990574180267478], [80.2095469130263, 12.990570256473807], [80.20963630712387, 12.990557696698684], [80.20972401952585, 12.99053662142584], [80.21050846464277, 12.990307668304558], [80.21050949228017, 12.990309378776633], [80.21056207158249, 12.990380196054922], [80.21062139227364, 12.990445691466984], [80.21068689756694, 12.9905052502639], [80.21075797262486, 12.990558313418124], [80.21083395032986, 12.99060438287072], [80.21091411754617, 12.990643026206357], [80.21099772181337, 12.990673880712139], [80.21108397840933, 12.990696656782177], [80.21117207771589, 12.990711140635998], [80.21126119281817, 12.990717196325203], [80.21135048726653, 12.990714767009523], [80.21143912292774, 12.990703875490434], [80.21152626785218, 12.990684623997073], [80.21514710845874, 12.989701759798448], [80.21520732563599, 12.989700417157769], [80.21530374506587, 12.98968822667926], [80.21539831964786, 12.989666148302085], [80.21548999797429, 12.98963442747616], [80.21557776083665, 12.98959341684872], [80.21566063255675, 12.98954357234379], [80.21677433647498, 12.988791710616367], [80.21844684551355, 12.988150891722352], [80.21852791431449, 12.988115326760374], [80.21860511782997, 12.988072278081747], [80.21867773977887, 12.988022145085411], [80.21874510638835, 12.987965392897403], [80.21880659264497, 12.987902548055345], [80.21886162809352, 12.987834193623225], [80.2189097021296, 12.987760963781694], [80.21895036873683, 12.987683537944127], [80.21898325062469, 12.987602634453044], [80.2190080427289, 12.987519003915345], [80.21902451504135, 12.987433422238242], [80.21903251474393, 12.987346683430466], [80.21903196762591, 12.98725959223557], [80.21902287877224, 12.987172956665663], [80.21892467647214, 12.986538756875008], [80.21890664769474, 12.986451512670609], [80.21887995833688, 12.986366429757123], [80.21884486709006, 12.986284332788095], [80.21880171407892, 12.98620601747542], [80.21875091756436, 12.986132242877096], [80.21869296988946, 12.986063724040307], [80.2186284327072, 12.986001125071056], [80.21855793153672, 12.985945052697572], [80.21848214970053, 12.985896050389854], [80.2184018217015, 12.98585459309232], [80.21831772610398, 12.98582108262066], [80.21823067798775, 12.98579584376742], [80.2181415210483, 12.985779121154138], [80.21805111941966, 12.985771076860496], [80.21796034929923, 12.985771788853466], [80.21787009045578, 12.985781250231675], [80.2177427909077, 12.985800850188225], [80.21773135956218, 12.985803159934724], [80.2176686226635, 12.985787749247189], [80.21757911882995, 12.985774729597894], [80.21748874467339, 12.98577037587612], [80.21641077023139, 12.9857703760983], [80.21632039609538, 12.985774729856596], [80.21627602098975, 12.985781184891442], [80.21623164587764, 12.985774729874468], [80.21614127174705, 12.985770376153893], [80.215063297305, 12.98577037637645], [80.2149729231968, 12.985774730133443], [80.21492854807289, 12.985781185170959], [80.21488417428765, 12.985774730283103], [80.21479380028286, 12.985770376432137], [80.21452430667237, 12.985770376487846], [80.21443393267329, 12.985774730376072], [80.21434442901545, 12.985787750166814], [80.21425665765948, 12.985809310473076], [80.21417146388353, 12.985839203658838], [80.21408966814323, 12.98587714183863], [80.2140120581704, 12.985922759649936], [80.21393938138714, 12.985975617771725], [80.21387233770783, 12.986035207155204], [80.21386802592936, 12.986039872440116], [80.21290734159771, 12.98603987142627], [80.21281696737134, 12.986044225093227], [80.21272746346787, 12.986057244690572], [80.21263969185318, 12.986078804832744], [80.21255449781077, 12.986108697884605], [80.21247270180157, 12.986146635961004], [80.21239509156267, 12.986192253699196], [80.21232241452121, 12.986245111777373], [80.21225537059645, 12.986304701145448], [80.21225105824034, 12.986309367038613], [80.21155986818403, 12.986309366309419], [80.21146949392082, 12.986313720018897], [80.21137998998499, 12.986326739649645], [80.21129221834212, 12.986348299815877], [80.21120702427545, 12.986378192882361], [80.21112522824556, 12.986416130963997], [80.21104761798924, 12.986461748698233], [80.21097494093327, 12.986514606763597], [80.21090789699657, 12.986574196110473], [80.21090358502774, 12.98657886158181], [80.21048188935558, 12.98657886113705], [80.21039151504998, 12.9865832148893], [80.21034714012018, 12.986589669877358], [80.21030276608066, 12.986583214995152], [80.21021239184586, 12.986578861193061], [80.20967340462497, 12.986578861305148], [80.20958303040149, 12.98658321514445], [80.20949352651735, 12.986596234882342], [80.20940575493589, 12.986617795132249], [80.20932056093804, 12.98664768825855], [80.20923876498206, 12.986685626376152], [80.20916115480244, 12.986731244122893], [80.20908847782374, 12.98678410217806], [80.20902143396269, 12.986843691493167], [80.20901711983733, 12.98684835929969], [80.20643947447599, 12.986848356583035], [80.20634909989218, 12.986852709980196], [80.20625959561018, 12.98686572933251], [80.20617182360301, 12.986887289256273], [80.20608662916146, 12.98691718211758], [80.20600483275369, 12.986955120031928], [80.20592722212385, 12.987000737636624], [80.20585454470591, 12.987053595609344], [80.20578750042564, 12.987113184898913], [80.20573236041174, 12.987172845030253], [80.20539109745219, 12.987218825905614], [80.2052876913066, 12.987238719185667], [80.20518727511939, 12.987270053107963], [80.20489367601105, 12.987380152792015], [80.20485178917107, 12.9873970278423], [80.20452349010426, 12.987538627433073], [80.20443998679495, 12.987579714069952], [80.20436115190927, 12.987628876432023], [80.20428779482714, 12.987685609781629], [80.20422066869072, 12.987749331651461], [80.2041604626721, 12.987819387824477], [80.20410779489777, 12.987895059050441], [80.20406320610235, 12.98797556843012], [80.20402715407681, 12.988060089391405], [80.20400000896826, 12.988147754175394], [80.20398204947935, 12.988237662745377], [80.20397346000655, 12.988328892027226], [80.20397432874667, 12.98842050538634], [80.20398072836053, 12.988525005386382], [80.2039906730456, 12.988613794617116], [80.20400950269601, 12.98870118836326], [80.20403703356023, 12.988786333738636], [80.20407299696983, 12.98886839979833], [80.20411704196111, 12.988946585648012], [80.20416873869993, 12.989020128260105], [80.20422758267632, 12.989088309920355], [80.20429299962782, 12.98915046523228], [80.20436435114377, 12.989205987610974], [80.20444094089554, 12.989254335203055], [80.20452202143217, 12.989295036174829], [80.20460680147501, 12.989327693317133], [80.20469445363999, 12.989351987921916], [80.20478412251248, 12.989367682892665], [80.20487493299568, 12.989374625058383], [80.20496599885105, 12.989372746668474], [80.20561841407765, 12.98932760115489]]], "type": "Polygon"}, "id": "0", "type": "Feature"}], "type": "FeatureCollection"});
+
+        
+    
+            geo_json_7984f306793d11e8946c4b9db5364655.bindTooltip(
+                `<div>
+                     100 m Buffer: Velachery Lake
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+        var popup_a9dfa9ae7bca323b12a5dcf936fdd823 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+        
+        
+        
+        
+            var html_94c51a78bc0e67de9915d200612809d0 = $(`<div id="html_94c51a78bc0e67de9915d200612809d0" style="width: 100.0%; height: 100.0%;"><b>Velachery Lake</b><br><code>chennai_velachery_lake</code><br>Region: chennai | Split: <b>train</b><br>OSM area: 20.28 ha<br>JRC area: 16.20 ha<br>Core area: 22.85 ha<br>Buffered ROI: 58.46 ha<br>Locked grid: 164×64 px (EPSG:32644, 10 m/px)</div>`)[0];
+            
+                popup_a9dfa9ae7bca323b12a5dcf936fdd823.setContent(html_94c51a78bc0e67de9915d200612809d0);
+            
+        
+        
+        
+
+        geo_json_7984f306793d11e8946c4b9db5364655.bindPopup(popup_a9dfa9ae7bca323b12a5dcf936fdd823)
+        ;
+
+        
+        
+        
+    
+    
+            geo_json_7984f306793d11e8946c4b9db5364655.addTo(feature_group_3840e1dfd3cfcae64f70a32c023d1438);
+        
+    
+        function geo_json_3359a17a948d2d4b7cb1d25ec070ccfe_styler(feature) {
+            switch(feature.id) {
+                default:
+                    return {"color": "#ea580c", "fillColor": "#fb923c", "fillOpacity": 0.08, "weight": 2};
+            }
+        }
+
+        function geo_json_3359a17a948d2d4b7cb1d25ec070ccfe_onEachFeature(feature, layer) {
+            (function propagate(parent){
+                if (typeof parent.eachLayer !== "function") {return;}
+                parent.eachLayer(function (child) {
+                    if (child.feature === undefined) { child.feature = feature; }
+                    propagate(child);
+                });
+            })(layer);
+
+            layer.on({
+            });
+        };
+        var geo_json_3359a17a948d2d4b7cb1d25ec070ccfe = L.geoJson(null, {
+                onEachFeature: geo_json_3359a17a948d2d4b7cb1d25ec070ccfe_onEachFeature,
+            
+                style: geo_json_3359a17a948d2d4b7cb1d25ec070ccfe_styler,
+            ...{
+}
+        });
+
+        function geo_json_3359a17a948d2d4b7cb1d25ec070ccfe_add (data) {
+            geo_json_3359a17a948d2d4b7cb1d25ec070ccfe
+                .addData(data);
+        }
+            geo_json_3359a17a948d2d4b7cb1d25ec070ccfe_add({"features": [{"geometry": {"coordinates": [[[80.1510879871829, 17.24281065056561], [80.15114735026334, 17.242852688287662], [80.15123197503945, 17.242900413024806], [80.15132131339713, 17.24293940649337], [80.15141439309454, 17.242969244337697], [80.15151020117209, 17.24298960184], [80.15166540188498, 17.243014501989258], [80.15175149992176, 17.24302401991795], [80.15175847599079, 17.24303520413379], [80.1518134619983, 17.243106447941305], [80.15187545033503, 17.24317216969279], [80.1519438440218, 17.24323173644638], [80.15201336250465, 17.24328128062923], [80.15202796939113, 17.243304698737784], [80.15208295548193, 17.243375942547974], [80.15214494391259, 17.243441664301923], [80.15221333770297, 17.243501231057742], [80.15228285554525, 17.243550774710855], [80.15229746251812, 17.24357419294877], [80.15235244860146, 17.243645436728357], [80.15241443702635, 17.2437111584654], [80.15248283081377, 17.2437707252193], [80.15255697129521, 17.24382356332503], [80.15263614445598, 17.243869163918077], [80.15271958781173, 17.24390708783532], [80.15280649775166, 17.243936969844583], [80.15289603727811, 17.24395852216222], [80.1529518192805, 17.24396647345175], [80.1529519546042, 17.243969120654967], [80.15296549825256, 17.244056859551254], [80.15298792634964, 17.24414290032659], [80.15301902291249, 17.24422641435955], [80.15305848847481, 17.244306597361508], [80.15310594297057, 17.244382677122573], [80.15316092939403, 17.244453920948498], [80.15322291820058, 17.244519642717137], [80.1532232745823, 17.244519953101886], [80.15323499009048, 17.24459584867204], [80.15325741823642, 17.244681889410078], [80.15328851486606, 17.244765403408916], [80.15332798051273, 17.24484558638103], [80.15337543510995, 17.244921666117506], [80.15343042165144, 17.244992909925028], [80.15349241059192, 17.24505863168227], [80.15356080494688, 17.24511819844785], [80.15363494604175, 17.24517103655609], [80.15371411985525, 17.245216637141986], [80.153797563896, 17.245254561042067], [80.15381061764347, 17.245259049238907], [80.15382750146594, 17.245304392750736], [80.15386696726605, 17.245384575756958], [80.15391442204714, 17.245460655521924], [80.15396940880063, 17.24553189935139], [80.15403139797881, 17.245597621123217], [80.15409979259434, 17.245657187895308], [80.15417393396955, 17.245710026001426], [80.1542531080798, 17.245755626576127], [80.15433655243022, 17.245793550455662], [80.15442346339897, 17.24582343240756], [80.154513003977, 17.245844984648212], [80.15460431182913, 17.245857999614547], [80.15469650759935, 17.245862351963115], [80.15496600349647, 17.245862352020666], [80.15505819927075, 17.245857999711554], [80.15514950713496, 17.245844984783716], [80.15523904773268, 17.245823432579122], [80.15532595872814, 17.245793550659464], [80.15537024471934, 17.24577342354254], [80.1553728669579, 17.24577461530193], [80.15537286563098, 17.24603648535349], [80.15537739446732, 17.24612507738542], [80.1553909382736, 17.246212816270887], [80.1554133666283, 17.246298857036702], [80.15544446354617, 17.246382371062307], [80.15548392955779, 17.246462554059953], [80.1555313845932, 17.24653863382052], [80.15558637164186, 17.246609877650485], [80.15564235697141, 17.246669233748893], [80.155642354695, 17.24711446363454], [80.1556468835562, 17.247203055705935], [80.15566042744904, 17.24729079463023], [80.15568285595101, 17.247376835433055], [80.15571395307528, 17.24746034949268], [80.1557534193501, 17.24754053252025], [80.15580087470265, 17.247616612305613], [80.15585586211887, 17.24768785615428], [80.15591184602873, 17.24774721036183], [80.15591184512411, 17.24792294739016], [80.1559163740053, 17.24801153946015], [80.15592991795795, 17.248099278383066], [80.15595234655902, 17.248185319184525], [80.15598344382066, 17.248268833242836], [80.15602291026987, 17.248349016269138], [80.1560444435743, 17.248383538030005], [80.15604892874921, 17.248405219391614], [80.15606707195649, 17.24847434959012], [80.15606864846448, 17.248553662334526], [80.15607480696949, 17.248641083957533], [80.15608974601271, 17.248727521775848], [80.1561133252084, 17.248812163441734], [80.15614532296928, 17.248894213486693], [80.15615667619335, 17.24891648299095], [80.15615909001274, 17.248934722326435], [80.15616215706837, 17.248955893954538], [80.15628555317709, 17.249739694347053], [80.15630507073291, 17.249831318403494], [80.15633433713903, 17.24992051398968], [80.1563730390599, 17.250006326106405], [80.15642076213423, 17.250087835979222], [80.15647699541103, 17.250164170895804], [80.15654113681978, 17.25023451355006], [80.15661249961659, 17.250298110793125], [80.15669031973668, 17.25035428169746], [80.15677376397524, 17.25040242484767], [80.15683146414104, 17.250431924979946], [80.15691733671427, 17.250470623814206], [80.15700682859244, 17.250500816249723], [80.15709902985704, 17.250522195300544], [80.15719300304025, 17.25053454359177], [80.15728779265713, 17.250537735569875], [80.15738243492106, 17.250531738779376], [80.15747596754356, 17.25051661419286], [80.15781959710377, 17.25044376028924], [80.15793044459073, 17.2504437601948], [80.15802264266082, 17.250439407826576], [80.15811395279314, 17.250426392845704], [80.15820349561027, 17.250404840594562], [80.15829040875582, 17.250374958635113], [80.15837385519981, 17.250337034749865], [80.15845303130021, 17.25029143417026], [80.15852717454264, 17.250238596059123], [80.15853981275261, 17.25022758937216], [80.15862758504349, 17.250240141850224], [80.15871965480486, 17.250244542976283], [80.15881173076599, 17.25024026323876], [80.1589029285845, 17.250227343741766], [80.15899237235239, 17.250205908569853], [80.1603951784733, 17.249798606965147], [80.16051765600342, 17.24975388544576], [80.16084166635045, 17.24961002260722], [80.16089844092883, 17.249596357314633], [80.16098535368737, 17.249566475307724], [80.161068799757, 17.24952855137972], [80.1611479755002, 17.24948295076207], [80.16118122508985, 17.249459255358666], [80.1612820588022, 17.2494144840887], [80.16136565815926, 17.24937235080643], [80.16144444146009, 17.249322377964152], [80.16145339427945, 17.249315366192636], [80.16152149738487, 17.249289482673884], [80.16159620454997, 17.249253418047175], [80.1616672839179, 17.249211121671195], [80.16173417395134, 17.249162927694535], [80.16198557432891, 17.24896442697479], [80.16205531279304, 17.248903488690562], [80.16211835376225, 17.248836149459898], [80.16217406415274, 17.248763085538926], [80.16222188450025, 17.248685030673464], [80.16226133457837, 17.24860276873013], [80.16229201822084, 17.24851712582419], [80.16231362729975, 17.248428962023137], [80.16232594481944, 17.24833916270937], [80.16232884709518, 17.248248629688614], [80.16232230499479, 17.248158272133537], [80.16230638423053, 17.2480689974534], [80.16228124469882, 17.247981702181505], [80.16224713887381, 17.247897262971808], [80.16220440927148, 17.247816527795372], [80.16215348500955, 17.247740307424802], [80.16209487749776, 17.2476693672923], [80.16202917530175, 17.247604419803125], [80.16195703823234, 17.247546117181518], [80.16192142548519, 17.247522753263034], [80.16189816868936, 17.247450256532037], [80.16186347866075, 17.247370282394265], [80.16182097893963, 17.247293867421746], [80.16177106007332, 17.247221713805594], [80.16171418078345, 17.247154484577706], [80.16155496955103, 17.24698372272843], [80.16154793143184, 17.24693813212188], [80.16152550198086, 17.246852091244804], [80.16149440395765, 17.246768577204314], [80.16145493686453, 17.246688394285503], [80.16140748080107, 17.246612314691905], [80.16135249280325, 17.246541071108886], [80.16129050244156, 17.246475349647703], [80.16122210672094, 17.24641578323802], [80.16114796433102, 17.24636294553269], [80.16107773039654, 17.24632249492904], [80.1610410768595, 17.24628031669651], [80.1609778654676, 17.24622017529893], [80.16090902440256, 17.2461660406838], [80.16083516935467, 17.246118397008047], [80.16075696085558, 17.246077670375975], [80.16067509837076, 17.24604422502847], [80.16060957159868, 17.24602423494342], [80.16059773045967, 17.245945125984367], [80.16058120700396, 17.245862343350648], [80.16055672989457, 17.245781399820647], [80.1605245120242, 17.245702999376523], [80.16048483360757, 17.245627823881787], [80.16041133320728, 17.245503324159156], [80.16040159045907, 17.245487210610236], [80.16023743240802, 17.24522204052855], [80.1601348265153, 17.244978691798767], [80.16004201552677, 17.244639907672017], [80.1600164824759, 17.24456140495729], [80.15998362878103, 17.244485457588336], [80.15994372649604, 17.244412694447078], [80.15993176868967, 17.244395002510483], [80.1599324791832, 17.24435283387303], [80.15992922869883, 17.244261718053973], [80.15991644244137, 17.244171380417765], [80.1598942505176, 17.24408274009851], [80.15986401993695, 17.24398415237682], [80.15987742331511, 17.24395692042592], [80.15990851990271, 17.243873406269657], [80.15993094802174, 17.24378736536314], [80.15994449168849, 17.243699626329928], [80.15994902048234, 17.2436110341464], [80.15994901911728, 17.2433415395016], [80.15994448942878, 17.243252947278826], [80.15993094489889, 17.24316520829005], [80.1599085159815, 17.24307916750919], [80.15987741869114, 17.242995653554317], [80.15983795252238, 17.24291547070772], [80.15979049756496, 17.24283939117033], [80.15973551084306, 17.242768147625217], [80.1596735219136, 17.24270242618156], [80.15960512776626, 17.24264285976731], [80.15953561020989, 17.24259331679882], [80.1595210015219, 17.242569896210608], [80.1594660147925, 17.242498652634858], [80.15940402585724, 17.242432931174257], [80.15936683526509, 17.242400540834286], [80.15936658511346, 17.242400164989427], [80.15931022311602, 17.242331242216135], [80.15924717837564, 17.242267889904205], [80.15917804385907, 17.242210703906284], [80.15910346980787, 17.24216022207784], [80.15902415762264, 17.242116919218645], [80.15894085326613, 17.242081202607263], [80.15885434024732, 17.24205340817059], [80.15878694030023, 17.242038541457628], [80.15876021911468, 17.242026615538293], [80.15866685865043, 17.241995901772125], [80.15857066334847, 17.241974756102064], [80.15847269199125, 17.241963411269065], [80.15836639250192, 17.241956511324414], [80.15828552726155, 17.241954612208236], [80.1582576799546, 17.24195626240366], [80.15820348009804, 17.241937627248912], [80.15811394100434, 17.241916075429497], [80.15802263475004, 17.241903060860974], [80.15793044065516, 17.241898708878892], [80.1578054646137, 17.241898709201596], [80.15774719903793, 17.241893979551342], [80.15765272620364, 17.241895452259236], [80.1576238159798, 17.24189870953217], [80.15761657593778, 17.24189870954195], [80.1575485429733, 17.24185909584972], [80.15745944746538, 17.241813314828935], [80.15736991526603, 17.241778593969922], [80.15729585501197, 17.241735938417612], [80.15721241213733, 17.241698014913332], [80.1571255028212, 17.241668133306277], [80.1570359640389, 17.241646581368602], [80.15694465808743, 17.24163356665406], [80.1568524642816, 17.241629214499255], [80.15681667606945, 17.241629214527673], [80.15664971174542, 17.24159653832587], [80.15656933827394, 17.241584261218836], [80.15649323863317, 17.241575861274615], [80.15639917236884, 17.24157004660391], [80.15630497281543, 17.241573308266226], [80.15624226173358, 17.24158157148093], [80.15616863637415, 17.24156354563866], [80.1556348387739, 17.24146114622569], [80.1556142948913, 17.24145743284653], [80.15538894035703, 17.241419185555422], [80.1553830060119, 17.241415466611233], [80.15529436912628, 17.24137198265339], [80.15489937046232, 17.24120288345319], [80.15478706337751, 17.24116282945776], [80.15419226582405, 17.24099123035381], [80.15410198803396, 17.240969797168454], [80.15379488941878, 17.240912197500567], [80.15371428458981, 17.240900537240954], [80.15363293186026, 17.24089562696011], [80.15343433282453, 17.240891927020243], [80.15334221875422, 17.240894549781284], [80.15325081388265, 17.240905821925278], [80.1531609956173, 17.240925635248853], [80.1531231444329, 17.24093783691303], [80.15280342157533, 17.240840370761546], [80.15267738874667, 17.240810964413342], [80.15207859149044, 17.240712664999062], [80.15202272921078, 17.24070514338248], [80.15179023031072, 17.240680643547773], [80.15170432606641, 17.240675398755997], [80.15161828258326, 17.240677722435425], [80.15130188412088, 17.240700222395507], [80.15120067324015, 17.240712753761045], [80.15110147077395, 17.240735747645175], [80.1510054444141, 17.240768933391017], [80.15073974543913, 17.24087673295966], [80.15065872253555, 17.240914083257035], [80.15058177866223, 17.24095869314745], [80.15050961615394, 17.24101015543821], [80.15044289370339, 17.241068000388683], [80.15038222034889, 17.24113169999783], [80.15032814991507, 17.241200672823638], [80.15028117595759, 17.24127428929026], [80.15021767563803, 17.241385389019523], [80.15017793233869, 17.24146363505029], [80.15014620831786, 17.241545192734346], [80.15012279797786, 17.241629305234657], [80.15010791857291, 17.2417151920051], [80.15010170819268, 17.241802056033645], [80.15010422448047, 17.241889091238455], [80.15011544409782, 17.241975489948064], [80.15013526294058, 17.242060450396497], [80.15016349710461, 17.242143184163478], [80.15019988459194, 17.242222923490964], [80.15024408774167, 17.2422989284079], [80.15029569636309, 17.242370493597154], [80.1503542315419, 17.242436954940917], [80.15041915008435, 17.24249769568381], [80.15052275013629, 17.2425856960025], [80.15059159066587, 17.242638853428097], [80.15066531600432, 17.24268557240736], [80.15074327622197, 17.242725441084048], [80.15082478405468, 17.242758107991154], [80.15090912096258, 17.24278328514942], [80.15099554346467, 17.242800750606204], [80.15108328969329, 17.24281035039214], [80.1510879871829, 17.24281065056561]]], "type": "Polygon"}, "id": "0", "type": "Feature"}], "type": "FeatureCollection"});
+
+        
+    
+            geo_json_3359a17a948d2d4b7cb1d25ec070ccfe.bindTooltip(
+                `<div>
+                     100 m Buffer: Lakaram Lake (Khammam)
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+        var popup_9ebaa9d5742ded717eee7cf6497bf715 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+        
+        
+        
+        
+            var html_90fd84931eeecb200ab07f0dc5ccda3d = $(`<div id="html_90fd84931eeecb200ab07f0dc5ccda3d" style="width: 100.0%; height: 100.0%;"><b>Lakaram Lake (Khammam)</b><br><code>guntur_lakaram_lake</code><br>Region: guntur_200km | Split: <b>test</b><br>OSM area: 29.02 ha<br>JRC area: 28.36 ha<br>Core area: 32.23 ha<br>Buffered ROI: 70.81 ha<br>Locked grid: 132×110 px (EPSG:32644, 10 m/px)</div>`)[0];
+            
+                popup_9ebaa9d5742ded717eee7cf6497bf715.setContent(html_90fd84931eeecb200ab07f0dc5ccda3d);
+            
+        
+        
+        
+
+        geo_json_3359a17a948d2d4b7cb1d25ec070ccfe.bindPopup(popup_9ebaa9d5742ded717eee7cf6497bf715)
+        ;
+
+        
+        
+        
+    
+    
+            geo_json_3359a17a948d2d4b7cb1d25ec070ccfe.addTo(feature_group_3840e1dfd3cfcae64f70a32c023d1438);
+        
+    
+            feature_group_3840e1dfd3cfcae64f70a32c023d1438.addTo(map_367d78937847ec35b75704ee0cf56d53);
+        
+    
+            var feature_group_d52e57449ccf203de51539bc66af1c87 = L.featureGroup(
+                [],
+                {
+}
+            );
+        
+    
+        function geo_json_1b2cc4844b55ccb60779d91250c46516_styler(feature) {
+            switch(feature.id) {
+                default:
+                    return {"color": "#0f766e", "fillColor": "#14b8a6", "fillOpacity": 0.28, "weight": 2};
+            }
+        }
+
+        function geo_json_1b2cc4844b55ccb60779d91250c46516_onEachFeature(feature, layer) {
+            (function propagate(parent){
+                if (typeof parent.eachLayer !== "function") {return;}
+                parent.eachLayer(function (child) {
+                    if (child.feature === undefined) { child.feature = feature; }
+                    propagate(child);
+                });
+            })(layer);
+
+            layer.on({
+            });
+        };
+        var geo_json_1b2cc4844b55ccb60779d91250c46516 = L.geoJson(null, {
+                onEachFeature: geo_json_1b2cc4844b55ccb60779d91250c46516_onEachFeature,
+            
+                style: geo_json_1b2cc4844b55ccb60779d91250c46516_styler,
+            ...{
+}
+        });
+
+        function geo_json_1b2cc4844b55ccb60779d91250c46516_add (data) {
+            geo_json_1b2cc4844b55ccb60779d91250c46516
+                .addData(data);
+        }
+            geo_json_1b2cc4844b55ccb60779d91250c46516_add({"features": [{"geometry": {"coordinates": [[[[80.14041329534231, 13.099323304559288], [80.14068278992752, 13.09932330455929], [80.14068278992752, 13.099053809974052], [80.14041329534231, 13.09905380997405], [80.14041329534231, 13.099323304559288]]], [[[80.13798784407518, 13.10525218543448], [80.13771834948997, 13.105252185434479], [80.13771834948997, 13.104982690849239], [80.1371793603195, 13.104982690849239], [80.1371793603195, 13.105521680019722], [80.13798784407518, 13.10552168001972], [80.13798784407518, 13.10525218543448]]], [[[80.14984560582556, 13.103096228752587], [80.14971350748073, 13.103096228787793], [80.1497045, 13.1030607], [80.14957611126128, 13.102663495346214], [80.14957611124035, 13.102287744996886], [80.1494546575842, 13.10228774503176], [80.14930661667576, 13.101829738346918], [80.14930661665508, 13.10147926124118], [80.14919333277686, 13.1014792612755], [80.14912230000002, 13.101259500000001], [80.14903712209073, 13.101113975119441], [80.14903712206987, 13.100670777485474], [80.14877771250765, 13.100670777490553], [80.14876762748636, 13.100653547338057], [80.1487676274846, 13.099862293729773], [80.14830449867117, 13.0998622937979], [80.14822863832548, 13.09973268620084], [80.14822863831412, 13.099053809974052], [80.14795914372891, 13.099053809974048], [80.14795914372891, 13.098784315388823], [80.14768964914364, 13.098784315388825], [80.14768964914364, 13.098514820803585], [80.14742015455843, 13.098514820803587], [80.14742015455843, 13.098245326218347], [80.14715065997322, 13.098245326218345], [80.14715065997322, 13.097975831633107], [80.14678609223868, 13.097975831756395], [80.1466519, 13.0978705], [80.14661167080504, 13.097858836239894], [80.14661167080274, 13.09770633704788], [80.14634217621747, 13.097706337047878], [80.14634217621747, 13.097436842462642], [80.14418621953561, 13.097436842462642], [80.14418621953632, 13.097684085237923], [80.1441194, 13.0976837], [80.14392863520037, 13.097706337995966], [80.1420302628537, 13.097706337047882], [80.1420302628537, 13.097975831633109], [80.13960481158662, 13.097975831633105], [80.13960481158662, 13.098245326218347], [80.13987430617183, 13.098245326218345], [80.13987430617183, 13.09905380997405], [80.14041329534231, 13.09905380997405], [80.14041329534231, 13.098514820803587], [80.141221779098, 13.098514820803585], [80.141221779098, 13.098784315388825], [80.14149127368327, 13.098784315388828], [80.14149127368327, 13.098514820803588], [80.14229975743896, 13.098514820803588], [80.14229975743896, 13.098784315388823], [80.14256925202417, 13.098784315388823], [80.14256925202417, 13.100131788314998], [80.14229975743896, 13.100131788314998], [80.14229975743896, 13.100670777485474], [80.14256925202417, 13.100670777485474], [80.14256925202417, 13.101209766655943], [80.14283874660944, 13.101209766655941], [80.14283874660944, 13.101748755826423], [80.14305878231787, 13.101748755847524], [80.14309941519224, 13.102018250425335], [80.14229975743896, 13.102018250411646], [80.14229975743896, 13.101748755826419], [80.14149127368327, 13.101748755826419], [80.14149127368327, 13.102287744996888], [80.14014380075704, 13.102287744996888], [80.14014380075704, 13.102557239582124], [80.13933531700135, 13.102557239582124], [80.13933531700135, 13.102826734167364], [80.13906582241614, 13.102826734167364], [80.13906582241614, 13.104174207093534], [80.13933531700135, 13.104174207093534], [80.13933531700135, 13.104443701678774], [80.13906582241614, 13.104443701678777], [80.13906582241614, 13.104982690849239], [80.13879632783087, 13.104982690849239], [80.13879632783087, 13.104443701678777], [80.13798784407518, 13.104443701678774], [80.13798784407518, 13.104174207093532], [80.13771834948997, 13.104174207093534], [80.13771834948997, 13.103904712508296], [80.13637087656375, 13.103904712508296], [80.13637087656375, 13.104443701678777], [80.13610138197853, 13.104443701678777], [80.13610138197853, 13.104982690849239], [80.13556239280805, 13.10498269084924], [80.13556239280805, 13.10525218543448], [80.13502340363758, 13.10525218543448], [80.13502340363758, 13.106599658360665], [80.13529289822284, 13.106599658360665], [80.13529289822284, 13.106869152945889], [80.13502340363758, 13.106869152945889], [80.13502340363758, 13.107408142116368], [80.13475390905236, 13.10740814211637], [80.13475390908933, 13.108037952278442], [80.1347286, 13.108051699999999], [80.13475390907755, 13.108260518292763], [80.13475390905236, 13.108486120457314], [80.1344844144671, 13.108486120457318], [80.1344844144671, 13.108216625872075], [80.13421491988188, 13.108216625872071], [80.13421491988188, 13.108755615042556], [80.13475390905236, 13.108755615042556], [80.13475390905236, 13.109025109627778], [80.1344844144671, 13.109025109627778], [80.1344844144671, 13.109294604213018], [80.13475390905236, 13.109294604213018], [80.13475390905236, 13.10956409879826], [80.13491190563398, 13.10956409883244], [80.13494456906828, 13.109833593412654], [80.13475390905236, 13.109833593383486], [80.13475390905236, 13.110372582553964], [80.13421491988188, 13.110372582553962], [80.13421491988188, 13.110642077139204], [80.1334064361262, 13.1106420771392], [80.1334064361262, 13.110911571724428], [80.13313694154093, 13.110911571724426], [80.13313694154093, 13.110642077139202], [80.13286744695571, 13.110642077139204], [80.13286744695571, 13.111181066309669], [80.13394542529662, 13.111181066309667], [80.13394542529662, 13.111450560894909], [80.13421491988188, 13.111450560894909], [80.13421491988188, 13.11091157172443], [80.13502340363758, 13.110911571724431], [80.13502340363758, 13.111450560894907], [80.13475390905236, 13.111450560894909], [80.13475390905236, 13.111989550065374], [80.13529289822284, 13.111989550065374], [80.13529289822284, 13.11145056089491], [80.13556239280805, 13.111450560894912], [80.13556239280805, 13.111720055480149], [80.13583188739327, 13.111720055480147], [80.13583188739327, 13.111989550065376], [80.13637087656375, 13.111989550065376], [80.13637087656375, 13.111450560894909], [80.13664037114901, 13.111450560894909], [80.13664037114901, 13.11091157172443], [80.13637087656375, 13.110911571724428], [80.13637087657307, 13.110606728275306], [80.1371793603215, 13.110454016223061], [80.1371793603195, 13.110642077139204], [80.1374488549047, 13.110642077139204], [80.1374488549047, 13.110911571724424], [80.13771834948997, 13.11091157172443], [80.13771834948997, 13.111181066309667], [80.13798784407518, 13.111181066309667], [80.13798784407518, 13.111989550065376], [80.1382573386604, 13.111989550065376], [80.1382573386604, 13.112259044650614], [80.13879632783087, 13.112259044650614], [80.13879632783087, 13.113876012162022], [80.13906582241614, 13.113876012162022], [80.13906582241614, 13.114684495917743], [80.13935071030535, 13.11468449635634], [80.13941069024416, 13.11495399080739], [80.13933531700135, 13.114953990502967], [80.13933531700135, 13.115223485088208], [80.13987430617183, 13.11522348508821], [80.13987430617183, 13.116301463429151], [80.14014380075704, 13.116301463429153], [80.14014380075704, 13.11657095801439], [80.14068278992752, 13.116570958014393], [80.14068278992752, 13.116840452599618], [80.14149127368327, 13.11684045259962], [80.14149127368327, 13.11657095801439], [80.14176076826848, 13.116570958014394], [80.14176076826848, 13.116301463429151], [80.1420302628537, 13.116301463429151], [80.1420302628537, 13.116031968843915], [80.14229975743896, 13.116031968843913], [80.14229975743896, 13.115762474258677], [80.1420302628537, 13.115762474258673], [80.1420302628537, 13.11549297967345], [80.14176076826848, 13.115492979673446], [80.14176076826848, 13.115762474258672], [80.14149127368327, 13.115762474258673], [80.14149127368327, 13.115223485088208], [80.14229975743896, 13.11522348508821], [80.14229975743896, 13.11495399050297], [80.14176076826848, 13.114953990502968], [80.14176076827084, 13.114812565072397], [80.1432362, 13.1146099], [80.1433723, 13.114488399999999], [80.14340990000001, 13.1142966], [80.1435901, 13.114360400000002], [80.1436946, 13.114315499999998], [80.143772, 13.1142034], [80.1437806, 13.113933899999997], [80.143853, 13.113494200000002], [80.1440293, 13.1129375], [80.1440797, 13.1126515], [80.144044, 13.112489099999996], [80.1440996, 13.112275799999999], [80.1448698, 13.111122799999999], [80.1450858, 13.1112032], [80.145493, 13.110496700000002], [80.1465815, 13.109309900000001], [80.14761050000001, 13.109015800000002], [80.147629, 13.108608200000003], [80.1475945, 13.1082505], [80.14761818096947, 13.107947131314296], [80.14768964914364, 13.107947131286835], [80.14768964914364, 13.10767763670161], [80.14795914372891, 13.10767763670161], [80.14795914372891, 13.106869152945889], [80.14771198921831, 13.1068691529566], [80.1477591, 13.106396399999998], [80.14779195268719, 13.106330163808607], [80.14795914372891, 13.106330163775421], [80.1479591437494, 13.105993079633002], [80.14819295326764, 13.105521680035904], [80.14822863831412, 13.105521680019722], [80.14822863831596, 13.105449732742732], [80.14832661938897, 13.105252185518301], [80.1487676274846, 13.105252185434484], [80.1487676274846, 13.104982690849239], [80.14849813289939, 13.104982690849242], [80.14849813290128, 13.104906382936027], [80.14851350000002, 13.104875399999996], [80.14862720706468, 13.104713196299173], [80.1487676274846, 13.104713196264013], [80.14876762749336, 13.104512885465075], [80.14879720000002, 13.104470700000002], [80.1490903, 13.104368099999999], [80.1494064, 13.1043834], [80.1496765, 13.104248800000002], [80.1499435, 13.104003399999998], [80.14984560584485, 13.103617271832649], [80.14984560582556, 13.103096228752587]], [[80.13798784407518, 13.10525218543448], [80.13852683324566, 13.10525218543448], [80.13852683324566, 13.105521680019722], [80.13798784407518, 13.10552168001972], [80.13798784407518, 13.10579117460496], [80.1374488549047, 13.105791174604962], [80.1374488549047, 13.106330163775421], [80.13690986573422, 13.106330163775421], [80.13690986573422, 13.106599658360663], [80.13664037114901, 13.106599658360667], [80.13664037114901, 13.106330163775421], [80.13637087656375, 13.106330163775425], [80.13637087656375, 13.106599658360665], [80.13610138197853, 13.106599658360665], [80.13610138197853, 13.105521680019722], [80.13637087656375, 13.10552168001972], [80.13637087656375, 13.105252185434479], [80.13664037114901, 13.10525218543448], [80.13664037114901, 13.105521680019722], [80.13690986573422, 13.105521680019722], [80.13690986573422, 13.10498269084924], [80.13664037114901, 13.10498269084924], [80.13664037114901, 13.104713196264013], [80.13690986573422, 13.104713196264017], [80.13690986573422, 13.104443701678777], [80.13798784407518, 13.104443701678774], [80.13798784407518, 13.10525218543448]], [[80.13879632783087, 13.105521680019722], [80.13879632783087, 13.10579117460496], [80.13852683324566, 13.105791174604958], [80.13852683324566, 13.105521680019722], [80.13879632783087, 13.105521680019722]], [[80.13798784407518, 13.110911571724428], [80.13851100274108, 13.110911571740504], [80.13852683324751, 13.110982701378115], [80.13852683324566, 13.111181066309667], [80.13798784407518, 13.111181066309667], [80.13798784407518, 13.110911571724428]], [[80.14768513343472, 13.10713864753345], [80.14768964914495, 13.107093332976202], [80.14768964914364, 13.10713864753113], [80.14768513343472, 13.10713864753345]], [[80.13502340363758, 13.1106420771392], [80.13502340363988, 13.110484028107745], [80.13504255968867, 13.110642077148507], [80.13502340363758, 13.1106420771392]], [[80.13798784407518, 13.1106420771392], [80.13798784407557, 13.110383820814786], [80.13832951244424, 13.11064207727004], [80.13798784407518, 13.1106420771392]], [[80.1428962515259, 13.100670777509118], [80.1429368841189, 13.100940272103312], [80.14283874660944, 13.1009402720707], [80.14283874660944, 13.100670777485476], [80.1428962515259, 13.100670777509118]], [[80.14149127368327, 13.114953990502967], [80.13975797197652, 13.114953991925086], [80.14149127368557, 13.114840001561824], [80.14149127368327, 13.114953990502967]]], [[[80.13906582241614, 13.114953990502967], [80.13906582241614, 13.114684495917743], [80.13852683324566, 13.114684495917743], [80.13852683324566, 13.114953990502965], [80.13906582241614, 13.114953990502967]]], [[[80.14014380075704, 13.11657095801439], [80.13987430617183, 13.11657095801439], [80.13987430617183, 13.116840452599616], [80.14014380075704, 13.116840452599618], [80.14014380075704, 13.11657095801439]]]], "type": "MultiPolygon"}, "id": "0", "type": "Feature"}], "type": "FeatureCollection"});
+
+        
+    
+            geo_json_1b2cc4844b55ccb60779d91250c46516.bindTooltip(
+                `<div>
+                     Core (JRC+OSM): Ambattur Lake
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+        var popup_2532cd10b205161e5886fdda3838d378 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+        
+        
+        
+        
+            var html_19c535eb19332d612bf50d0e7b0cc7a0 = $(`<div id="html_19c535eb19332d612bf50d0e7b0cc7a0" style="width: 100.0%; height: 100.0%;"><b>Ambattur Lake</b><br><code>chennai_ambattur_lake</code><br>Region: chennai | Split: <b>train</b><br>OSM area: 161.30 ha<br>JRC area: 182.86 ha<br>Core area: 190.05 ha<br>Buffered ROI: 281.91 ha<br>Locked grid: 206×236 px (EPSG:32644, 10 m/px)</div>`)[0];
+            
+                popup_2532cd10b205161e5886fdda3838d378.setContent(html_19c535eb19332d612bf50d0e7b0cc7a0);
+            
+        
+        
+        
+
+        geo_json_1b2cc4844b55ccb60779d91250c46516.bindPopup(popup_2532cd10b205161e5886fdda3838d378)
+        ;
+
+        
+        
+        
+    
+    
+            geo_json_1b2cc4844b55ccb60779d91250c46516.addTo(feature_group_d52e57449ccf203de51539bc66af1c87);
+        
+    
+        function geo_json_073fbdc5e1b626efed08c44975ea1b8f_styler(feature) {
+            switch(feature.id) {
+                default:
+                    return {"color": "#0f766e", "fillColor": "#14b8a6", "fillOpacity": 0.28, "weight": 2};
+            }
+        }
+
+        function geo_json_073fbdc5e1b626efed08c44975ea1b8f_onEachFeature(feature, layer) {
+            (function propagate(parent){
+                if (typeof parent.eachLayer !== "function") {return;}
+                parent.eachLayer(function (child) {
+                    if (child.feature === undefined) { child.feature = feature; }
+                    propagate(child);
+                });
+            })(layer);
+
+            layer.on({
+            });
+        };
+        var geo_json_073fbdc5e1b626efed08c44975ea1b8f = L.geoJson(null, {
+                onEachFeature: geo_json_073fbdc5e1b626efed08c44975ea1b8f_onEachFeature,
+            
+                style: geo_json_073fbdc5e1b626efed08c44975ea1b8f_styler,
+            ...{
+}
+        });
+
+        function geo_json_073fbdc5e1b626efed08c44975ea1b8f_add (data) {
+            geo_json_073fbdc5e1b626efed08c44975ea1b8f
+                .addData(data);
+        }
+            geo_json_073fbdc5e1b626efed08c44975ea1b8f_add({"features": [{"geometry": {"coordinates": [[[80.21748874671974, 12.986674567930702], [80.21641076837884, 12.986674567930704], [80.2164107683809, 12.986837818440758], [80.21614127379571, 12.986802489459057], [80.21614127379357, 12.986674567930704], [80.21506329545261, 12.986674567930706], [80.21506329545382, 12.986898458417924], [80.2149408, 12.986886599999997], [80.21485464451563, 12.986944062540365], [80.2147938008674, 12.986944062515942], [80.2147938008674, 12.986674567930702], [80.21452430628219, 12.986674567930702], [80.21452430628219, 12.986944062515947], [80.21290733877076, 12.986944062515946], [80.21290733877076, 12.98721355710117], [80.21155986584458, 12.987213557101171], [80.21155986584458, 12.98748305168641], [80.21048188750362, 12.98748305168641], [80.21048188750362, 12.987752546271649], [80.21024327621156, 12.987752546285826], [80.21021239291858, 12.98774680253377], [80.21021239291841, 12.98748305168641], [80.20967340374793, 12.98748305168641], [80.20967340374793, 12.987752546271649], [80.20643946872511, 12.98775254627165], [80.20643946874141, 12.987990254202709], [80.2055166, 12.9881146], [80.205223, 12.988224699999995], [80.2048947, 12.9883663], [80.2049011, 12.9884708], [80.2062884, 12.988374799999999], [80.2063362, 12.988760899999999], [80.2091344145775, 12.988559553371047], [80.20913441457745, 12.988561030027357], [80.2092383726408, 12.988561030060463], [80.209461, 12.989669999999998], [80.2111532, 12.989176099999996], [80.2112803, 12.989813199999999], [80.2150291, 12.988795599999998], [80.2151378, 12.988798799999996], [80.2163394, 12.987987600000002], [80.2181113, 12.9873087], [80.21801310000001, 12.9866745], [80.2178858, 12.986694099999998], [80.2178601, 12.986783099999997], [80.2176803, 12.986802699999997], [80.2176429, 12.986734999999998], [80.21748874672437, 12.98676094561201], [80.21748874671974, 12.986674567930702]]], "type": "Polygon"}, "id": "0", "type": "Feature"}], "type": "FeatureCollection"});
+
+        
+    
+            geo_json_073fbdc5e1b626efed08c44975ea1b8f.bindTooltip(
+                `<div>
+                     Core (JRC+OSM): Velachery Lake
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+        var popup_53ccb98fc1c8d44b8a09899775ca2b83 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+        
+        
+        
+        
+            var html_792c4d2edc4153b7386f165f762b5a00 = $(`<div id="html_792c4d2edc4153b7386f165f762b5a00" style="width: 100.0%; height: 100.0%;"><b>Velachery Lake</b><br><code>chennai_velachery_lake</code><br>Region: chennai | Split: <b>train</b><br>OSM area: 20.28 ha<br>JRC area: 16.20 ha<br>Core area: 22.85 ha<br>Buffered ROI: 58.46 ha<br>Locked grid: 164×64 px (EPSG:32644, 10 m/px)</div>`)[0];
+            
+                popup_53ccb98fc1c8d44b8a09899775ca2b83.setContent(html_792c4d2edc4153b7386f165f762b5a00);
+            
+        
+        
+        
+
+        geo_json_073fbdc5e1b626efed08c44975ea1b8f.bindPopup(popup_53ccb98fc1c8d44b8a09899775ca2b83)
+        ;
+
+        
+        
+        
+    
+    
+            geo_json_073fbdc5e1b626efed08c44975ea1b8f.addTo(feature_group_d52e57449ccf203de51539bc66af1c87);
+        
+    
+        function geo_json_93e87406c37ffd39ba9158b444d28edc_styler(feature) {
+            switch(feature.id) {
+                default:
+                    return {"color": "#0f766e", "fillColor": "#14b8a6", "fillOpacity": 0.28, "weight": 2};
+            }
+        }
+
+        function geo_json_93e87406c37ffd39ba9158b444d28edc_onEachFeature(feature, layer) {
+            (function propagate(parent){
+                if (typeof parent.eachLayer !== "function") {return;}
+                parent.eachLayer(function (child) {
+                    if (child.feature === undefined) { child.feature = feature; }
+                    propagate(child);
+                });
+            })(layer);
+
+            layer.on({
+            });
+        };
+        var geo_json_93e87406c37ffd39ba9158b444d28edc = L.geoJson(null, {
+                onEachFeature: geo_json_93e87406c37ffd39ba9158b444d28edc_onEachFeature,
+            
+                style: geo_json_93e87406c37ffd39ba9158b444d28edc_styler,
+            ...{
+}
+        });
+
+        function geo_json_93e87406c37ffd39ba9158b444d28edc_add (data) {
+            geo_json_93e87406c37ffd39ba9158b444d28edc
+                .addData(data);
+        }
+            geo_json_93e87406c37ffd39ba9158b444d28edc_add({"features": [{"geometry": {"coordinates": [[[80.153888024625, 17.243472031096168], [80.15388802460407, 17.24388053090153], [80.15415751918934, 17.243880530901535], [80.15415751918934, 17.244419520071997], [80.15469650835982, 17.244419520071993], [80.15469650835982, 17.244958509242462], [80.15496600294503, 17.244958509242462], [80.15496600294503, 17.24468901465724], [80.1552354975303, 17.24468901465724], [80.1552354975303, 17.244419520072], [80.15550499211551, 17.244419520071993], [80.15550499211551, 17.244689014657236], [80.15577448670072, 17.24468901465724], [80.15577448670072, 17.244958509242466], [80.15609217538798, 17.244958509417273], [80.1561801, 17.2451286], [80.15631347587717, 17.24538863193196], [80.1563134758712, 17.245497498412945], [80.15636931593191, 17.245497498442614], [80.15650754600453, 17.24576699303458], [80.1563134758712, 17.245766992998178], [80.1563134758712, 17.246036487583403], [80.15685246504168, 17.246036487583403], [80.15685246504168, 17.246305982168646], [80.15658297045647, 17.246305982168646], [80.15658297045647, 17.24711446592436], [80.1567688139522, 17.247114465963016], [80.15685246506129, 17.247617558194705], [80.15685246504168, 17.24792294968006], [80.15690818661324, 17.247922949709682], [80.1569715, 17.248229], [80.15707340000002, 17.248244299999993], [80.1570868, 17.2483775], [80.1570064, 17.2484006], [80.1570091, 17.2485364], [80.1570627, 17.2485978], [80.1570922, 17.2488207], [80.1572156, 17.2496045], [80.1572733, 17.249633999999997], [80.1576662, 17.2495507], [80.15769624901112, 17.249539917369013], [80.15793044338264, 17.249539917191484], [80.15793044338463, 17.249455880076937], [80.1581302, 17.2493842], [80.15829210412015, 17.249270422765736], [80.15846943255312, 17.249270422606244], [80.15846943255526, 17.249172364543547], [80.1584709, 17.249171599999993], [80.158613, 17.249215199999995], [80.1587203, 17.249340699999998], [80.16012310000002, 17.248933400000002], [80.16057797201793, 17.248731433525528], [80.16062538923498, 17.24873143343578], [80.16062538923926, 17.248710379849154], [80.1608875, 17.248594], [80.1609747, 17.248518399999995], [80.161137, 17.248464600000002], [80.1613884, 17.2482661], [80.1611202, 17.2482277], [80.1610941, 17.248232799999997], [80.1610525, 17.248369900000007], [80.1609351, 17.2483948], [80.1608312, 17.2484083], [80.16069170000002, 17.248413399999993], [80.16062538928973, 17.248394854741974], [80.16062538931797, 17.24790076201571], [80.1608151, 17.247814], [80.16101360000002, 17.247757600000003], [80.1606649, 17.247383600000003], [80.16062538927217, 17.247322205610885], [80.16062538923498, 17.24711446592436], [80.16049169757416, 17.247114466238287], [80.1603484, 17.246891799999997], [80.160048, 17.2468713], [80.1589054, 17.2467945], [80.15886532129055, 17.246844972010617], [80.1586695072817, 17.246844971775907], [80.158605, 17.246781699999993], [80.15846943255781, 17.246764885019644], [80.15846943255312, 17.24630598216865], [80.15873892713833, 17.246305982168654], [80.15873892714038, 17.24612552948404], [80.1590927, 17.246182499999996], [80.1596062, 17.246252400000003], [80.1596852, 17.246197400000003], [80.1596667, 17.246073800000005], [80.1595932, 17.2459493], [80.1593925, 17.2456251], [80.1592405, 17.2452646], [80.1591324, 17.24487], [80.1590885, 17.244811099999996], [80.1590158, 17.244766900000002], [80.15900842173033, 17.244760881176404], [80.1590084217236, 17.24468901465724], [80.15894373541926, 17.244689014690177], [80.1589138, 17.244544599999998], [80.15893320000002, 17.244496200000004], [80.1589905, 17.244427199999997], [80.158992, 17.244338199999998], [80.1589342, 17.244149699999998], [80.1588932, 17.2440966], [80.15882, 17.244076699999997], [80.15873892717374, 17.244038788247394], [80.15873892716901, 17.243927389221543], [80.1587687, 17.243866500000006], [80.1587961, 17.243791799999997], [80.1587927, 17.2437176], [80.15876680041706, 17.24361103633304], [80.1590084217236, 17.243611036316295], [80.1590084217236, 17.243341541731056], [80.15873892713833, 17.24334154173105], [80.15873892713833, 17.243072047145816], [80.15863580318722, 17.24307204732666], [80.1585997, 17.242923499999996], [80.1585178, 17.2429667], [80.15846180000001, 17.242910099999996], [80.1584467, 17.2428953], [80.1584093, 17.2428652], [80.158303, 17.242858299999998], [80.1581671, 17.242883499999998], [80.1581051, 17.242877700000005], [80.1579304433836, 17.242834552009178], [80.15793044338264, 17.242802552560583], [80.1577555912758, 17.24280255295319], [80.1577152, 17.242797299999996], [80.15769525056731, 17.242802553053398], [80.15746291678137, 17.242802553270153], [80.1574627, 17.2428021], [80.1574063, 17.2427897], [80.1573455, 17.242777], [80.1572732, 17.24275559999999], [80.1570611, 17.2426321], [80.1568524650426, 17.242563463379874], [80.15685246504168, 17.242533057975354], [80.15672186727109, 17.242533058020452], [80.156462, 17.2424822], [80.1563859, 17.2424738], [80.15629328371072, 17.242533058041978], [80.15610817307471, 17.242533058558333], [80.15601330000001, 17.242487099999998], [80.1559845, 17.2424499], [80.1554507, 17.242347499999994], [80.1552215, 17.2423086], [80.1550931, 17.2423485], [80.1549859, 17.242326700000003], [80.15496600294573, 17.242285367725053], [80.15496600294503, 17.24226356339011], [80.15495550651245, 17.242263563410933], [80.1549458, 17.2422434], [80.1549116, 17.242197600000004], [80.1545166, 17.242028499999993], [80.1539218, 17.241856900000002], [80.1536147, 17.2417993], [80.1534161, 17.241795599999996], [80.1533526, 17.241834600000004], [80.1532576, 17.2418772], [80.1530432, 17.241861699999998], [80.152519, 17.241701899999995], [80.1519202, 17.2416036], [80.1516877, 17.241579099999996], [80.1513713, 17.241601600000003], [80.1511056, 17.2417094], [80.1510421, 17.2418205], [80.1511457, 17.241908500000005], [80.1514493, 17.241927900000004], [80.1516651, 17.242098099999996], [80.1518203, 17.242122999999996], [80.15235, 17.241997499999997], [80.1525669, 17.2419357], [80.1527725, 17.2420739], [80.15281004626549, 17.242117123382208], [80.15281004626317, 17.24226356339011], [80.1525405516779, 17.24226356339011], [80.1525405516779, 17.242533057975354], [80.15281004626317, 17.24253305797535], [80.15281004626317, 17.242802552560587], [80.15307954084838, 17.24280255256059], [80.15307954084838, 17.243072047145805], [80.15371256069807, 17.24307204742196], [80.1537153, 17.243077100000004], [80.153888024625, 17.243472031096168]], [[80.15509919823451, 17.24441952011714], [80.15523549753163, 17.24437269664085], [80.1552354975303, 17.244419520072], [80.15509919823451, 17.24441952011714]]], "type": "Polygon"}, "id": "0", "type": "Feature"}], "type": "FeatureCollection"});
+
+        
+    
+            geo_json_93e87406c37ffd39ba9158b444d28edc.bindTooltip(
+                `<div>
+                     Core (JRC+OSM): Lakaram Lake (Khammam)
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+        var popup_a1983e20598be7f3d87b336fd1d1389a = L.popup({
+  "maxWidth": 300,
+});
+
+        
+        
+        
+        
+        
+            var html_9ca9b99f4cd3621dc0c062ccedc150ed = $(`<div id="html_9ca9b99f4cd3621dc0c062ccedc150ed" style="width: 100.0%; height: 100.0%;"><b>Lakaram Lake (Khammam)</b><br><code>guntur_lakaram_lake</code><br>Region: guntur_200km | Split: <b>test</b><br>OSM area: 29.02 ha<br>JRC area: 28.36 ha<br>Core area: 32.23 ha<br>Buffered ROI: 70.81 ha<br>Locked grid: 132×110 px (EPSG:32644, 10 m/px)</div>`)[0];
+            
+                popup_a1983e20598be7f3d87b336fd1d1389a.setContent(html_9ca9b99f4cd3621dc0c062ccedc150ed);
+            
+        
+        
+        
+
+        geo_json_93e87406c37ffd39ba9158b444d28edc.bindPopup(popup_a1983e20598be7f3d87b336fd1d1389a)
+        ;
+
+        
+        
+        
+    
+    
+            geo_json_93e87406c37ffd39ba9158b444d28edc.addTo(feature_group_d52e57449ccf203de51539bc66af1c87);
+        
+    
+            feature_group_d52e57449ccf203de51539bc66af1c87.addTo(map_367d78937847ec35b75704ee0cf56d53);
+        
+    
+            var feature_group_48494cef8746ea7a8e6e919768e4abaa = L.featureGroup(
+                [],
+                {
+}
+            );
+        
+    
+        function geo_json_0ffbe332ce6708ae1731647c498e7da6_styler(feature) {
+            switch(feature.id) {
+                default:
+                    return {"color": "#1d4ed8", "fillColor": "#3b82f6", "fillOpacity": 0.2, "weight": 2};
+            }
+        }
+
+        function geo_json_0ffbe332ce6708ae1731647c498e7da6_onEachFeature(feature, layer) {
+            (function propagate(parent){
+                if (typeof parent.eachLayer !== "function") {return;}
+                parent.eachLayer(function (child) {
+                    if (child.feature === undefined) { child.feature = feature; }
+                    propagate(child);
+                });
+            })(layer);
+
+            layer.on({
+            });
+        };
+        var geo_json_0ffbe332ce6708ae1731647c498e7da6 = L.geoJson(null, {
+                onEachFeature: geo_json_0ffbe332ce6708ae1731647c498e7da6_onEachFeature,
+            
+                style: geo_json_0ffbe332ce6708ae1731647c498e7da6_styler,
+            ...{
+}
+        });
+
+        function geo_json_0ffbe332ce6708ae1731647c498e7da6_add (data) {
+            geo_json_0ffbe332ce6708ae1731647c498e7da6
+                .addData(data);
+        }
+            geo_json_0ffbe332ce6708ae1731647c498e7da6_add({"features": [{"geometry": {"coordinates": [[[80.1350681, 13.110852799999998], [80.1347286, 13.108051699999999], [80.1397287, 13.105335600000002], [80.1396257, 13.102836099999998], [80.1431534, 13.1023763], [80.1424753, 13.097878800000002], [80.1441194, 13.0976837], [80.1460459, 13.097694799999998], [80.1466519, 13.0978705], [80.1471257, 13.098242399999998], [80.1477796, 13.098965499999998], [80.14912230000002, 13.101259500000001], [80.1497045, 13.1030607], [80.1499435, 13.104003399999998], [80.1496765, 13.104248800000002], [80.1494064, 13.1043834], [80.1490903, 13.104368099999999], [80.14879720000002, 13.104470700000002], [80.14851350000002, 13.104875399999996], [80.1477591, 13.106396399999998], [80.1476674, 13.1073166], [80.1475945, 13.1082505], [80.147629, 13.108608200000003], [80.14761050000001, 13.109015800000002], [80.1465815, 13.109309900000001], [80.145493, 13.110496700000002], [80.1450858, 13.1112032], [80.1448698, 13.111122799999999], [80.1440996, 13.112275799999999], [80.144044, 13.112489099999996], [80.1440797, 13.1126515], [80.1440293, 13.1129375], [80.143853, 13.113494200000002], [80.1437806, 13.113933899999997], [80.143772, 13.1142034], [80.1436946, 13.114315499999998], [80.1435901, 13.114360400000002], [80.14340990000001, 13.1142966], [80.1433723, 13.114488399999999], [80.1432362, 13.1146099], [80.1416251, 13.1148312], [80.1394157, 13.114976499999997], [80.1384756, 13.110752499999998], [80.1379005, 13.1103178], [80.1350681, 13.110852799999998]]], "type": "Polygon"}, "id": "0", "type": "Feature"}], "type": "FeatureCollection"});
+
+        
+    
+            geo_json_0ffbe332ce6708ae1731647c498e7da6.bindTooltip(
+                `<div>
+                     OSM: Ambattur Lake
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+        var popup_99510eb35d6d8904099fa699c5c500e3 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+        
+        
+        
+        
+            var html_ea7734955dc0eb0a04c9352393f73636 = $(`<div id="html_ea7734955dc0eb0a04c9352393f73636" style="width: 100.0%; height: 100.0%;"><b>Ambattur Lake</b><br><code>chennai_ambattur_lake</code><br>Region: chennai | Split: <b>train</b><br>OSM area: 161.30 ha<br>JRC area: 182.86 ha<br>Core area: 190.05 ha<br>Buffered ROI: 281.91 ha<br>Locked grid: 206×236 px (EPSG:32644, 10 m/px)</div>`)[0];
+            
+                popup_99510eb35d6d8904099fa699c5c500e3.setContent(html_ea7734955dc0eb0a04c9352393f73636);
+            
+        
+        
+        
+
+        geo_json_0ffbe332ce6708ae1731647c498e7da6.bindPopup(popup_99510eb35d6d8904099fa699c5c500e3)
+        ;
+
+        
+        
+        
+    
+    
+            geo_json_0ffbe332ce6708ae1731647c498e7da6.addTo(feature_group_48494cef8746ea7a8e6e919768e4abaa);
+        
+    
+        function geo_json_827da5884006c916555901025fdfa515_styler(feature) {
+            switch(feature.id) {
+                default:
+                    return {"color": "#1d4ed8", "fillColor": "#3b82f6", "fillOpacity": 0.2, "weight": 2};
+            }
+        }
+
+        function geo_json_827da5884006c916555901025fdfa515_onEachFeature(feature, layer) {
+            (function propagate(parent){
+                if (typeof parent.eachLayer !== "function") {return;}
+                parent.eachLayer(function (child) {
+                    if (child.feature === undefined) { child.feature = feature; }
+                    propagate(child);
+                });
+            })(layer);
+
+            layer.on({
+            });
+        };
+        var geo_json_827da5884006c916555901025fdfa515 = L.geoJson(null, {
+                onEachFeature: geo_json_827da5884006c916555901025fdfa515_onEachFeature,
+            
+                style: geo_json_827da5884006c916555901025fdfa515_styler,
+            ...{
+}
+        });
+
+        function geo_json_827da5884006c916555901025fdfa515_add (data) {
+            geo_json_827da5884006c916555901025fdfa515
+                .addData(data);
+        }
+            geo_json_827da5884006c916555901025fdfa515_add({"features": [{"geometry": {"coordinates": [[[80.2049011, 12.9884708], [80.2062884, 12.988374799999999], [80.2063362, 12.988760899999999], [80.20923660000001, 12.9885522], [80.209461, 12.989669999999998], [80.2111532, 12.989176099999996], [80.2112803, 12.989813199999999], [80.2150291, 12.988795599999998], [80.2151378, 12.988798799999996], [80.2163394, 12.987987600000002], [80.2181113, 12.9873087], [80.21801310000001, 12.9866745], [80.2178858, 12.986694099999998], [80.2178601, 12.986783099999997], [80.2176803, 12.986802699999997], [80.2176429, 12.986734999999998], [80.21676, 12.9868836], [80.2159148, 12.986772800000002], [80.2155482, 12.986945400000002], [80.2149408, 12.986886599999997], [80.2147156, 12.987036800000002], [80.213516, 12.987136700000002], [80.2127455, 12.987445599999997], [80.2116605, 12.987554], [80.2106307, 12.9878246], [80.209943, 12.9876967], [80.2091039, 12.987937399999998], [80.2069438, 12.9879223], [80.2055166, 12.9881146], [80.205223, 12.988224699999995], [80.2048947, 12.9883663], [80.2049011, 12.9884708]]], "type": "Polygon"}, "id": "0", "type": "Feature"}], "type": "FeatureCollection"});
+
+        
+    
+            geo_json_827da5884006c916555901025fdfa515.bindTooltip(
+                `<div>
+                     OSM: Velachery Lake
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+        var popup_46a56f82a341bba00a5f807ef6c76027 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+        
+        
+        
+        
+            var html_33de1760ebb24a41db1c51f6cc356805 = $(`<div id="html_33de1760ebb24a41db1c51f6cc356805" style="width: 100.0%; height: 100.0%;"><b>Velachery Lake</b><br><code>chennai_velachery_lake</code><br>Region: chennai | Split: <b>train</b><br>OSM area: 20.28 ha<br>JRC area: 16.20 ha<br>Core area: 22.85 ha<br>Buffered ROI: 58.46 ha<br>Locked grid: 164×64 px (EPSG:32644, 10 m/px)</div>`)[0];
+            
+                popup_46a56f82a341bba00a5f807ef6c76027.setContent(html_33de1760ebb24a41db1c51f6cc356805);
+            
+        
+        
+        
+
+        geo_json_827da5884006c916555901025fdfa515.bindPopup(popup_46a56f82a341bba00a5f807ef6c76027)
+        ;
+
+        
+        
+        
+    
+    
+            geo_json_827da5884006c916555901025fdfa515.addTo(feature_group_48494cef8746ea7a8e6e919768e4abaa);
+        
+    
+        function geo_json_960cd76965724626a8b1b14ac0d83b64_styler(feature) {
+            switch(feature.id) {
+                default:
+                    return {"color": "#1d4ed8", "fillColor": "#3b82f6", "fillOpacity": 0.2, "weight": 2};
+            }
+        }
+
+        function geo_json_960cd76965724626a8b1b14ac0d83b64_onEachFeature(feature, layer) {
+            (function propagate(parent){
+                if (typeof parent.eachLayer !== "function") {return;}
+                parent.eachLayer(function (child) {
+                    if (child.feature === undefined) { child.feature = feature; }
+                    propagate(child);
+                });
+            })(layer);
+
+            layer.on({
+            });
+        };
+        var geo_json_960cd76965724626a8b1b14ac0d83b64 = L.geoJson(null, {
+                onEachFeature: geo_json_960cd76965724626a8b1b14ac0d83b64_onEachFeature,
+            
+                style: geo_json_960cd76965724626a8b1b14ac0d83b64_styler,
+            ...{
+}
+        });
+
+        function geo_json_960cd76965724626a8b1b14ac0d83b64_add (data) {
+            geo_json_960cd76965724626a8b1b14ac0d83b64
+                .addData(data);
+        }
+            geo_json_960cd76965724626a8b1b14ac0d83b64_add({"features": [{"geometry": {"coordinates": [[[[80.1535867, 17.242839899999996], [80.1537153, 17.243077100000004], [80.1539024, 17.243504899999998], [80.1540683, 17.243683099999995], [80.1544042, 17.243837399999997], [80.1546126, 17.244214799999998], [80.1547363, 17.244437599999998], [80.1549083, 17.244485099999995], [80.1552841, 17.244356], [80.1555512, 17.2443245], [80.1556962, 17.2443692], [80.1559587, 17.244700299999998], [80.1561801, 17.2451286], [80.1565413, 17.2458328], [80.1566718, 17.245956400000004], [80.1568863, 17.245958300000005], [80.1573472, 17.24600669999999], [80.1577719, 17.2460265], [80.1584413, 17.2460776], [80.1590927, 17.246182499999996], [80.1596062, 17.246252400000003], [80.1596852, 17.246197400000003], [80.1596667, 17.246073800000005], [80.1595932, 17.2459493], [80.1593925, 17.2456251], [80.1592405, 17.2452646], [80.1591324, 17.24487], [80.1590885, 17.244811099999996], [80.1590158, 17.244766900000002], [80.1589485, 17.244712000000003], [80.1589138, 17.244544599999998], [80.15893320000002, 17.244496200000004], [80.1589905, 17.244427199999997], [80.158992, 17.244338199999998], [80.1589342, 17.244149699999998], [80.1588932, 17.2440966], [80.15882, 17.244076699999997], [80.1587366, 17.244037699999996], [80.1587133, 17.2439798], [80.1587687, 17.243866500000006], [80.1587961, 17.243791799999997], [80.1587927, 17.2437176], [80.1585997, 17.242923499999996], [80.1585178, 17.2429667], [80.15846180000001, 17.242910099999996], [80.1584467, 17.2428953], [80.1584093, 17.2428652], [80.158303, 17.242858299999998], [80.1581671, 17.242883499999998], [80.1581051, 17.242877700000005], [80.1578513, 17.242814999999993], [80.1577152, 17.242797299999996], [80.1575838, 17.2428319], [80.15747040000001, 17.2428182], [80.1574627, 17.2428021], [80.1574063, 17.2427897], [80.1573455, 17.242777], [80.1572732, 17.24275559999999], [80.1570611, 17.2426321], [80.1568161, 17.242551500000005], [80.156462, 17.2424822], [80.1563859, 17.2424738], [80.1562729, 17.242546099999995], [80.1561481, 17.2425524], [80.15601330000001, 17.242487099999998], [80.1559845, 17.2424499], [80.1554507, 17.242347499999994], [80.1552215, 17.2423086], [80.1550931, 17.2423485], [80.1549859, 17.242326700000003], [80.1549458, 17.2422434], [80.1549116, 17.242197600000004], [80.1545166, 17.242028499999993], [80.1539218, 17.241856900000002], [80.1536147, 17.2417993], [80.1534161, 17.241795599999996], [80.1533526, 17.241834600000004], [80.1532576, 17.2418772], [80.1530432, 17.241861699999998], [80.152519, 17.241701899999995], [80.1519202, 17.2416036], [80.1516877, 17.241579099999996], [80.1513713, 17.241601600000003], [80.1511056, 17.2417094], [80.1510421, 17.2418205], [80.1511457, 17.241908500000005], [80.1514493, 17.241927900000004], [80.1516651, 17.242098099999996], [80.1518203, 17.242122999999996], [80.15235, 17.241997499999997], [80.1525669, 17.2419357], [80.1527725, 17.2420739], [80.1530139, 17.242351799999994], [80.1532109, 17.242596899999995], [80.1535867, 17.242839899999996]]], [[[80.1572733, 17.249633999999997], [80.1576662, 17.2495507], [80.1581302, 17.2493842], [80.1583233, 17.2492485], [80.1584709, 17.249171599999993], [80.158613, 17.249215199999995], [80.1587203, 17.249340699999998], [80.16012310000002, 17.248933400000002], [80.1608875, 17.248594], [80.1609747, 17.248518399999995], [80.161137, 17.248464600000002], [80.1613884, 17.2482661], [80.1611202, 17.2482277], [80.1610941, 17.248232799999997], [80.1610525, 17.248369900000007], [80.1609351, 17.2483948], [80.1608312, 17.2484083], [80.16069170000002, 17.248413399999993], [80.1604718, 17.248351899999996], [80.1604342, 17.2479882], [80.1608151, 17.247814], [80.16101360000002, 17.247757600000003], [80.1606649, 17.247383600000003], [80.1603484, 17.246891799999997], [80.160048, 17.2468713], [80.1589054, 17.2467945], [80.1588464, 17.2468688], [80.1587042, 17.246879], [80.158605, 17.246781699999993], [80.1574892, 17.246643299999995], [80.1568213, 17.246576699999995], [80.1566711, 17.2465972], [80.1566926, 17.2466561], [80.156883, 17.2478012], [80.1569715, 17.248229], [80.15707340000002, 17.248244299999993], [80.1570868, 17.2483775], [80.1570064, 17.2484006], [80.1570091, 17.2485364], [80.1570627, 17.2485978], [80.1570922, 17.2488207], [80.1572156, 17.2496045], [80.1572733, 17.249633999999997]]]], "type": "MultiPolygon"}, "id": "0", "type": "Feature"}], "type": "FeatureCollection"});
+
+        
+    
+            geo_json_960cd76965724626a8b1b14ac0d83b64.bindTooltip(
+                `<div>
+                     OSM: Lakaram Lake (Khammam)
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+        var popup_5d45f18b89af820482dcdd934fe11c94 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+        
+        
+        
+        
+            var html_19e3effb83d9dd1e18be032b3c3ba49b = $(`<div id="html_19e3effb83d9dd1e18be032b3c3ba49b" style="width: 100.0%; height: 100.0%;"><b>Lakaram Lake (Khammam)</b><br><code>guntur_lakaram_lake</code><br>Region: guntur_200km | Split: <b>test</b><br>OSM area: 29.02 ha<br>JRC area: 28.36 ha<br>Core area: 32.23 ha<br>Buffered ROI: 70.81 ha<br>Locked grid: 132×110 px (EPSG:32644, 10 m/px)</div>`)[0];
+            
+                popup_5d45f18b89af820482dcdd934fe11c94.setContent(html_19e3effb83d9dd1e18be032b3c3ba49b);
+            
+        
+        
+        
+
+        geo_json_960cd76965724626a8b1b14ac0d83b64.bindPopup(popup_5d45f18b89af820482dcdd934fe11c94)
+        ;
+
+        
+        
+        
+    
+    
+            geo_json_960cd76965724626a8b1b14ac0d83b64.addTo(feature_group_48494cef8746ea7a8e6e919768e4abaa);
+        
+    
+            feature_group_48494cef8746ea7a8e6e919768e4abaa.addTo(map_367d78937847ec35b75704ee0cf56d53);
+        
+    
+            var marker_240ae34bdfb6cc9917ec25975a350a78 = L.marker(
+                [13.106513342080872, 80.14239882175666],
+                {
+}
+            ).addTo(map_367d78937847ec35b75704ee0cf56d53);
+        
+    
+            var icon_2a48e8365a2aa431aea1485afe9e7bb8 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "blue",
+  "iconColor": "white",
+  "icon": "tint",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_216edc732baaa7dfc23f921fd51e4380 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+        
+        
+        
+        
+            var html_1e1c74fa16a67ca3915bcf78ec01ec3d = $(`<div id="html_1e1c74fa16a67ca3915bcf78ec01ec3d" style="width: 100.0%; height: 100.0%;"><b>Ambattur Lake</b><br><code>chennai_ambattur_lake</code><br>Region: chennai | Split: <b>train</b><br>OSM area: 161.30 ha<br>JRC area: 182.86 ha<br>Core area: 190.05 ha<br>Buffered ROI: 281.91 ha<br>Locked grid: 206×236 px (EPSG:32644, 10 m/px)</div>`)[0];
+            
+                popup_216edc732baaa7dfc23f921fd51e4380.setContent(html_1e1c74fa16a67ca3915bcf78ec01ec3d);
+            
+        
+        
+        
+
+        marker_240ae34bdfb6cc9917ec25975a350a78.bindPopup(popup_216edc732baaa7dfc23f921fd51e4380)
+        ;
+
+        
+        
+        
+    
+    
+            marker_240ae34bdfb6cc9917ec25975a350a78.bindTooltip(
+                `<div>
+                     Ambattur Lake (train)
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                {
+                    const element = marker_240ae34bdfb6cc9917ec25975a350a78.getElement();
+                    if (element) {
+                        element.style.width = "";
+                        element.style.height = "";
+                        element.style.marginLeft = "";
+                        element.style.marginTop = "";
+                    }
+                }
+                marker_240ae34bdfb6cc9917ec25975a350a78.setIcon(icon_2a48e8365a2aa431aea1485afe9e7bb8);
+            
+    
+            var marker_e198fab6d9859fbd90cd796ca6e6336f = L.marker(
+                [12.988096651173866, 80.21229916176175],
+                {
+}
+            ).addTo(map_367d78937847ec35b75704ee0cf56d53);
+        
+    
+            var icon_f9a126bc83ca05300556d7091770184f = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "blue",
+  "iconColor": "white",
+  "icon": "tint",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_85dcc074b6273bbba5b9ed5f6dacb4d1 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+        
+        
+        
+        
+            var html_906c7057f6343857d101ec29de320d6c = $(`<div id="html_906c7057f6343857d101ec29de320d6c" style="width: 100.0%; height: 100.0%;"><b>Velachery Lake</b><br><code>chennai_velachery_lake</code><br>Region: chennai | Split: <b>train</b><br>OSM area: 20.28 ha<br>JRC area: 16.20 ha<br>Core area: 22.85 ha<br>Buffered ROI: 58.46 ha<br>Locked grid: 164×64 px (EPSG:32644, 10 m/px)</div>`)[0];
+            
+                popup_85dcc074b6273bbba5b9ed5f6dacb4d1.setContent(html_906c7057f6343857d101ec29de320d6c);
+            
+        
+        
+        
+
+        marker_e198fab6d9859fbd90cd796ca6e6336f.bindPopup(popup_85dcc074b6273bbba5b9ed5f6dacb4d1)
+        ;
+
+        
+        
+        
+    
+    
+            marker_e198fab6d9859fbd90cd796ca6e6336f.bindTooltip(
+                `<div>
+                     Velachery Lake (train)
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                {
+                    const element = marker_e198fab6d9859fbd90cd796ca6e6336f.getElement();
+                    if (element) {
+                        element.style.width = "";
+                        element.style.height = "";
+                        element.style.marginLeft = "";
+                        element.style.marginTop = "";
+                    }
+                }
+                marker_e198fab6d9859fbd90cd796ca6e6336f.setIcon(icon_f9a126bc83ca05300556d7091770184f);
+            
+    
+            var marker_55d32eca3d9948ee92577d69ed73d7cd = L.marker(
+                [17.245378711137786, 80.15713323065455],
+                {
+}
+            ).addTo(map_367d78937847ec35b75704ee0cf56d53);
+        
+    
+            var icon_e4e60524c13048cdab7c2742dcb90594 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "red",
+  "iconColor": "white",
+  "icon": "tint",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_fbfb16a67fd87ecb4e7154649101416a = L.popup({
+  "maxWidth": 300,
+});
+
+        
+        
+        
+        
+        
+            var html_be7811b2277f37e7f2edcbb15fc6e6ec = $(`<div id="html_be7811b2277f37e7f2edcbb15fc6e6ec" style="width: 100.0%; height: 100.0%;"><b>Lakaram Lake (Khammam)</b><br><code>guntur_lakaram_lake</code><br>Region: guntur_200km | Split: <b>test</b><br>OSM area: 29.02 ha<br>JRC area: 28.36 ha<br>Core area: 32.23 ha<br>Buffered ROI: 70.81 ha<br>Locked grid: 132×110 px (EPSG:32644, 10 m/px)</div>`)[0];
+            
+                popup_fbfb16a67fd87ecb4e7154649101416a.setContent(html_be7811b2277f37e7f2edcbb15fc6e6ec);
+            
+        
+        
+        
+
+        marker_55d32eca3d9948ee92577d69ed73d7cd.bindPopup(popup_fbfb16a67fd87ecb4e7154649101416a)
+        ;
+
+        
+        
+        
+    
+    
+            marker_55d32eca3d9948ee92577d69ed73d7cd.bindTooltip(
+                `<div>
+                     Lakaram Lake (Khammam) (test)
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                {
+                    const element = marker_55d32eca3d9948ee92577d69ed73d7cd.getElement();
+                    if (element) {
+                        element.style.width = "";
+                        element.style.height = "";
+                        element.style.marginLeft = "";
+                        element.style.marginTop = "";
+                    }
+                }
+                marker_55d32eca3d9948ee92577d69ed73d7cd.setIcon(icon_e4e60524c13048cdab7c2742dcb90594);
+            
+    
+            var layer_control_cae6d2842245fd9a15f97f4f1cf0d2f2_layers = {
+                base_layers : {
+                    "openstreetmap" : tile_layer_7c8f046d121f471d3360c91b11950de6,
+                },
+                overlays :  {
+                    "Locked 10 m UTM export bbox (red dashed)" : feature_group_f78fe0819e23cf87ef5bc67e6b67aeb9,
+                    "100 m buffered ROI (orange)" : feature_group_3840e1dfd3cfcae64f70a32c023d1438,
+                    "JRC+OSM core lakebed (teal)" : feature_group_d52e57449ccf203de51539bc66af1c87,
+                    "OSM polygon (blue)" : feature_group_48494cef8746ea7a8e6e919768e4abaa,
+                },
+            };
+            let layer_control_cae6d2842245fd9a15f97f4f1cf0d2f2 = L.control.layers(
+                layer_control_cae6d2842245fd9a15f97f4f1cf0d2f2_layers.base_layers,
+                layer_control_cae6d2842245fd9a15f97f4f1cf0d2f2_layers.overlays,
+                {
+  "position": "topright",
+  "collapsed": false,
+  "autoZIndex": true,
+}
+            ).addTo(map_367d78937847ec35b75704ee0cf56d53);
+
+        
+    
+            (function (map) {
+                // Without any points, e.g. when the data on the map is empty,
+                // there is nothing to fit. fitBounds would throw an error and
+                // stop the script that draws the rest of the map.
+                if (!L.latLngBounds([[12.985346419176434, 80.13186878008564], [17.2505908263037, 80.21909246438966]]).isValid()) {
+                    return;
+                }
+                function fit() {
+                    map.fitBounds(
+                        [[12.985346419176434, 80.13186878008564], [17.2505908263037, 80.21909246438966]],
+                        {}
+                    );
+                }
+                fit();
+                // A map that is hidden while it loads, like a notebook cell
+                // outside the viewport or an inactive tab, has no size yet,
+                // so fitBounds zooms all the way out. Fit again once the map
+                // gets a size.
+                var container = map.getContainer();
+                if (
+                    !(container.clientWidth && container.clientHeight)
+                    && typeof ResizeObserver !== "undefined"
+                ) {
+                    var observer = new ResizeObserver(function () {
+                        if (container.clientWidth && container.clientHeight) {
+                            observer.disconnect();
+                            map.invalidateSize();
+                            fit();
+                        }
+                    });
+                    observer.observe(container);
+                }
+            })(map_367d78937847ec35b75704ee0cf56d53);
+        
+</script>
+</html>
