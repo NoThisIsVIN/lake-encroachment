@@ -32,6 +32,7 @@ import geopandas as gpd
 import numpy as np
 import pandas as pd
 import requests
+from requests.adapters import HTTPAdapter
 import shapely
 from PIL import Image, ImageDraw, ImageFont
 from pyproj import Transformer
@@ -95,10 +96,30 @@ FALLBACK_WAYBACK_RELEASES: dict[int, dict[str, str]] = {
 }
 
 _CONFIG_MAX_AGE_SECONDS = 7 * 24 * 3600
-_MAX_FETCH_WORKERS = 8
+_MAX_FETCH_WORKERS = 16
 _OVERVIEW_MAX_TILES = 36
 _USER_AGENT = "agentic-lake-encroachment/0.1 (academic research; Esri Wayback WMTS)"
 _DATE_PATTERN = re.compile(r"(\d{4}-\d{2}-\d{2})")
+
+_SESSION_LOCK = threading.Lock()
+_HTTP_SESSION: requests.Session | None = None
+_PREFETCH_LOCK = threading.Lock()
+_PREFETCH_IN_FLIGHT: set[tuple[str, str, bool]] = set()
+
+
+def _get_http_session() -> requests.Session:
+    """Return a shared thread-safe Keep-Alive requests.Session with pooled connections."""
+    global _HTTP_SESSION
+    if _HTTP_SESSION is None:
+        with _SESSION_LOCK:
+            if _HTTP_SESSION is None:
+                session = requests.Session()
+                adapter = HTTPAdapter(pool_connections=16, pool_maxsize=16)
+                session.mount("https://", adapter)
+                session.mount("http://", adapter)
+                session.headers.update({"User-Agent": _USER_AGENT})
+                _HTTP_SESSION = session
+    return _HTTP_SESSION
 
 # Visual palette (matching Sentinel-2 verification preview dark slate aesthetic)
 _BG_CANVAS = (24, 28, 36)
@@ -434,7 +455,8 @@ def _load_wayback_config_json(
         return cached_data
 
     try:
-        resp = requests.get(
+        session = _get_http_session()
+        resp = session.get(
             WAYBACK_CONFIG_URL,
             timeout=timeout_s,
             headers={"User-Agent": _USER_AGENT},
@@ -581,7 +603,8 @@ def _fetch_and_cache_tile(
 
     url = _format_tile_url(template, str(release_id), zoom, tile_x, tile_y)
     try:
-        resp = requests.get(
+        session = _get_http_session()
+        resp = session.get(
             url,
             timeout=timeout_s,
             headers={"User-Agent": _USER_AGENT},
@@ -839,14 +862,15 @@ def render_highres_strip(
     *,
     view_mode: str = "tight",
     show_overlays: bool = True,
+    high_detail: bool = False,
     cache_dir: str | Path = DEFAULT_WAYBACK_CACHE_DIR,
     timeout_s: float = 12.0,
 ) -> tuple[bytes, dict[str, Any]]:
     """Render high-res historical Esri World Imagery Wayback strip PNG + metadata dict.
 
     Modes:
-    - ``"tight"``: 3 panels (t1 | t2 | t3), zoom 17, patch + 150 m margin, 420 px wide/panel.
-    - ``"context"``: 3 panels (t1 | t2 | t3), zoom 16, patch + 350 m margin, 420 px wide/panel.
+    - ``"tight"``: 3 panels (t1 | t2 | t3), z16 default (z17 if ``high_detail``), patch + 150 m.
+    - ``"context"``: 3 panels (t1 | t2 | t3), z15 default (z16 if ``high_detail``), patch + 350 m.
     - ``"overview"``: 1 whole-lake panel (t3), buffered_roi + 150 m, auto z16/z15/z14, 760 px wide.
     """
     if view_mode not in VALID_VIEW_MODES:
@@ -879,7 +903,7 @@ def render_highres_strip(
         p_minx, p_miny, p_maxx, p_maxy = patch_utm.bounds
         crop_utm = shapely_box(p_minx - 150.0, p_miny - 150.0, p_maxx + 150.0, p_maxy + 150.0)
         merc_bounds = utm_to_mercator_geom(crop_utm, src_crs=src_crs, segmentize_m=64.0).bounds
-        zoom = 17
+        zoom = 17 if high_detail else 16
         panel_w = 420
         mode_label = "Tight Patch (+150 m)"
     elif view_mode == "context":
@@ -888,7 +912,7 @@ def render_highres_strip(
         p_minx, p_miny, p_maxx, p_maxy = patch_utm.bounds
         crop_utm = shapely_box(p_minx - 350.0, p_miny - 350.0, p_maxx + 350.0, p_maxy + 350.0)
         merc_bounds = utm_to_mercator_geom(crop_utm, src_crs=src_crs, segmentize_m=64.0).bounds
-        zoom = 16
+        zoom = 16 if high_detail else 15
         panel_w = 420
         mode_label = "Wider Context (+350 m)"
     else:  # "overview"
@@ -1025,6 +1049,7 @@ def render_highres_strip(
         "years": years,
         "release_dates": {yr: releases[yr]["date"] for yr in years},
         "zoom": zoom,
+        "high_detail": bool(high_detail),
         "tiles_total": tiles_total,
         "tiles_cached": tiles_cached,
         "tiles_fetched": tiles_fetched,
@@ -1032,6 +1057,64 @@ def render_highres_strip(
         "show_overlays": bool(show_overlays),
     }
     return png_bytes, meta
+
+
+def prefetch_highres_patches(
+    candidate_rows: Sequence[Mapping[str, Any]],
+    boundaries_dir: str | Path,
+    *,
+    view_mode: str = "tight",
+    show_overlays: bool = True,
+    high_detail: bool = False,
+    cache_dir: str | Path = DEFAULT_WAYBACK_CACHE_DIR,
+    timeout_s: float = 12.0,
+) -> threading.Thread | None:
+    """Warm disk tile cache for up to the next 3 candidate rows on a daemon thread.
+
+    Deduplicates concurrent prefetches by ``(pair_id, view_mode, high_detail)`` so rapid
+    Streamlit reruns never launch redundant downloads.
+    """
+    rows_to_warm: list[tuple[tuple[str, str, bool], dict[str, Any]]] = []
+    with _PREFETCH_LOCK:
+        for row in list(candidate_rows)[:3]:
+            row_dict = dict(row)
+            pair_id = str(row_dict.get("pair_id", "")).strip()
+            if not pair_id:
+                continue
+            key = (pair_id, str(view_mode), bool(high_detail))
+            if key in _PREFETCH_IN_FLIGHT:
+                continue
+            _PREFETCH_IN_FLIGHT.add(key)
+            rows_to_warm.append((key, row_dict))
+
+    if not rows_to_warm:
+        return None
+
+    def _worker() -> None:
+        for key, row_dict in rows_to_warm:
+            try:
+                render_highres_strip(
+                    row_dict,
+                    boundaries_dir,
+                    view_mode=view_mode,
+                    show_overlays=show_overlays,
+                    high_detail=high_detail,
+                    cache_dir=cache_dir,
+                    timeout_s=timeout_s,
+                )
+            except Exception:
+                pass
+            finally:
+                with _PREFETCH_LOCK:
+                    _PREFETCH_IN_FLIGHT.discard(key)
+
+    thread = threading.Thread(
+        target=_worker,
+        name=f"wayback-prefetch-{view_mode}",
+        daemon=True,
+    )
+    thread.start()
+    return thread
 
 
 def _compute_nir_stretch_bounds(s2_list: Sequence[np.ndarray]) -> tuple[float, float]:

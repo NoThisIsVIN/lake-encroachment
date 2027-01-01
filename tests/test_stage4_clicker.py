@@ -1042,7 +1042,8 @@ def test_apptest_highres_view_modes_overlays_false_color_and_fallback(
 
     fake_hr_png = _make_png_bytes((360, 140), (20, 80, 130))
     fake_fc_png = _make_png_bytes((360, 140), (190, 35, 50))
-    hr_calls: list[tuple[str, str, bool]] = []
+    hr_calls: list[tuple[str, str, bool, bool]] = []
+    prefetch_calls: list[tuple[str, bool]] = []
 
     def _fake_render_highres(
         candidate_row: dict[str, Any],
@@ -1050,9 +1051,12 @@ def test_apptest_highres_view_modes_overlays_false_color_and_fallback(
         *,
         view_mode: str = "tight",
         show_overlays: bool = True,
+        high_detail: bool = False,
         **_: Any,
     ) -> tuple[bytes, dict[str, Any]]:
-        hr_calls.append((str(candidate_row["pair_id"]), view_mode, bool(show_overlays)))
+        hr_calls.append(
+            (str(candidate_row["pair_id"]), view_mode, bool(show_overlays), bool(high_detail))
+        )
         years = (
             [int(candidate_row["t3_year"])]
             if view_mode == "overview"
@@ -1062,17 +1066,29 @@ def test_apptest_highres_view_modes_overlays_false_color_and_fallback(
                 int(candidate_row["t3_year"]),
             ]
         )
+        zoom = 17 if (view_mode == "tight" and high_detail) else 16
         return fake_hr_png, {
             "view_mode": view_mode,
             "years": years,
             "release_dates": {yr: f"{yr}-01-20" for yr in years},
-            "zoom": 17 if view_mode == "tight" else 16,
+            "zoom": zoom,
+            "high_detail": high_detail,
             "tiles_total": 4,
             "tiles_cached": 4,
             "tiles_fetched": 0,
             "failed_tiles": 0,
             "show_overlays": show_overlays,
         }
+
+    def _fake_prefetch(
+        rows: Any,
+        boundaries_dir: str | Path,
+        *,
+        view_mode: str = "tight",
+        high_detail: bool = False,
+        **_: Any,
+    ) -> None:
+        prefetch_calls.append((view_mode, bool(high_detail)))
 
     with (
         patch(
@@ -1084,6 +1100,10 @@ def test_apptest_highres_view_modes_overlays_false_color_and_fallback(
             side_effect=_fake_render_highres,
         ),
         patch(
+            "src.data.highres_imagery.prefetch_highres_patches",
+            side_effect=_fake_prefetch,
+        ),
+        patch(
             "src.data.highres_imagery.render_sentinel2_false_color_strip",
             return_value=fake_fc_png,
         ),
@@ -1091,16 +1111,25 @@ def test_apptest_highres_view_modes_overlays_false_color_and_fallback(
         at = AppTest.from_file(APP_SCRIPT, default_timeout=15)
         at.run()
         assert not at.exception
-        assert hr_calls[-1][1:] == ("tight", True)
+        assert hr_calls[-1][1:] == ("tight", True, False)
+        assert prefetch_calls[-1] == ("tight", False)
+
+        # Toggle Ultra-HD (Zoom 17) on -> new cache entry with high_detail=True
+        at.checkbox(key="highres_ultra_hd").check().run()
+        assert not at.exception
+        assert hr_calls[-1][1:] == ("tight", True, True)
+        assert prefetch_calls[-1] == ("tight", True)
+        at.checkbox(key="highres_ultra_hd").uncheck().run()
+        assert not at.exception
 
         # Switch tight -> context -> overview -> tight (last one hits cache!)
         at.segmented_control(key="highres_view_mode").set_value("context").run()
         assert not at.exception
-        assert hr_calls[-1][1:] == ("context", True)
+        assert hr_calls[-1][1:] == ("context", True, False)
 
         at.segmented_control(key="highres_view_mode").set_value("overview").run()
         assert not at.exception
-        assert hr_calls[-1][1:] == ("overview", True)
+        assert hr_calls[-1][1:] == ("overview", True, False)
         count_before_cache_hit = len(hr_calls)
 
         at.segmented_control(key="highres_view_mode").set_value("tight").run()
@@ -1110,7 +1139,7 @@ def test_apptest_highres_view_modes_overlays_false_color_and_fallback(
         # Toggle overlays off -> new cache entry with show_overlays=False
         at.checkbox(key="highres_show_overlays").uncheck().run()
         assert not at.exception
-        assert hr_calls[-1][1:] == ("tight", False)
+        assert hr_calls[-1][1:] == ("tight", False, False)
 
         # Toggle High-Res Wayback off -> offline caption shown
         at.checkbox(key="highres_enabled").uncheck().run()
@@ -1185,6 +1214,7 @@ def test_real_full_highres_and_false_color_wiring_if_present(
         *,
         view_mode: str = "tight",
         show_overlays: bool = True,
+        high_detail: bool = False,
         **_: Any,
     ) -> tuple[bytes, dict[str, Any]]:
         assert Path(boundaries_dir).is_dir()
@@ -1197,7 +1227,8 @@ def test_real_full_highres_and_false_color_wiring_if_present(
                 int(candidate_row["t2_year"]): "2021-01-13",
                 int(candidate_row["t3_year"]): "2023-01-11",
             },
-            "zoom": 17,
+            "zoom": 17 if high_detail else 16,
+            "high_detail": high_detail,
             "tiles_total": 4,
             "tiles_cached": 4,
             "tiles_fetched": 0,
@@ -1205,12 +1236,18 @@ def test_real_full_highres_and_false_color_wiring_if_present(
             "show_overlays": show_overlays,
         }
 
-    with patch("src.data.highres_imagery.render_highres_strip", side_effect=_fake_hr):
+    with (
+        patch("src.data.highres_imagery.render_highres_strip", side_effect=_fake_hr),
+        patch("src.data.highres_imagery.prefetch_highres_patches", return_value=None),
+    ):
         at = AppTest.from_file(APP_SCRIPT, default_timeout=20)
         at.run()
         assert not at.exception
         at.sidebar.selectbox(key="verify_run_select").set_value("full").run()
         assert not at.exception
+        assert at.sidebar.checkbox(key="verify_assigned_only_full").value is True
+        assert "chennai_korattur_lake" not in at.sidebar.selectbox(key="verify_lake_filter").options
+        assert any("#1 of 322" in str(m.value) for m in at.metric)
         at.segmented_control(key="highres_view_mode").set_value("overview").run()
         assert not at.exception
         at.checkbox(key="s2_show_false_color").check().run()
@@ -1218,3 +1255,22 @@ def test_real_full_highres_and_false_color_wiring_if_present(
 
     assert "tight" in seen_modes
     assert "overview" in seen_modes
+
+
+def test_filter_assigned_candidates_full_split() -> None:
+    if not FULL_CANDIDATES_CSV.is_file():
+        pytest.skip("data/patches/full/candidates.csv not present")
+
+    candidates_df = vp.load_candidates(FULL_CANDIDATES_CSV)
+    a_df = vp.filter_assigned_candidates(candidates_df, "annotator_a")
+    b_df = vp.filter_assigned_candidates(candidates_df, "annotator_b")
+
+    assert len(a_df) == 322
+    assert len(b_df) == 316
+    assert (a_df["split"] == "test").sum() == 92
+    assert (b_df["split"] == "test").sum() == 92
+    assert "chennai_korattur_lake" not in set(a_df["lake_id"])
+    assert "chennai_ambattur_lake" not in set(b_df["lake_id"])
+    assert set(a_df.loc[a_df["split"] == "train", "lake_id"]).isdisjoint(
+        set(b_df.loc[b_df["split"] == "train", "lake_id"])
+    )

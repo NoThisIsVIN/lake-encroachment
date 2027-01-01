@@ -27,6 +27,44 @@ DEFAULT_LABELS_DIR = REPO_ROOT / "data" / "labels"
 DEFAULT_RUBRIC_PATH = REPO_ROOT / "docs" / "LABELLING_RUBRIC.md"
 
 VALID_ANNOTATORS: tuple[str, ...] = ("annotator_a", "annotator_b")
+
+ANNOTATOR_ASSIGNED_TRAIN_LAKES: dict[str, frozenset[str]] = {
+    "annotator_a": frozenset(
+        {
+            "chennai_thiruninravur_lake",
+            "chennai_ambattur_lake",
+            "chennai_perumbakkam_lake",
+            "chennai_pakkam_lake",
+            "chennai_ayanambakkam_lake",
+            "chennai_ayapakkam_lake",
+            "chennai_nanmangalam_lake",
+            "chennai_keelkatalai_lake",
+            "chennai_narayanapuram_lake",
+            "chennai_manivakkam_lake",
+            "chennai_chitlapakkam_lake",
+            "chennai_araabath_lake",
+        }
+    ),
+    "annotator_b": frozenset(
+        {
+            "chennai_korattur_lake",
+            "chennai_retteri_lake",
+            "chennai_padur_lake",
+            "chennai_somangalam_lake",
+            "chennai_porur_lake",
+            "chennai_thiruneermalai_lake",
+            "chennai_mambakkam_lake",
+            "chennai_madambakkam_lake",
+            "chennai_sembakkam_lake",
+            "chennai_avadi_lake",
+            "chennai_velachery_lake",
+        }
+    ),
+}
+ALL_ASSIGNED_TRAIN_LAKES: frozenset[str] = frozenset().union(
+    *ANNOTATOR_ASSIGNED_TRAIN_LAKES.values()
+)
+
 TARGET_CLASSES: tuple[str, ...] = (
     "no_change",
     "seasonal",
@@ -508,6 +546,27 @@ def upsert_label(
     return updated
 
 
+def filter_assigned_candidates(
+    candidates_df: pd.DataFrame,
+    annotator: str,
+) -> pd.DataFrame:
+    """Keep all test lakes plus only the active annotator's assigned Chennai train lakes.
+
+    Unknown/synthetic ``lake_id`` values outside ``ALL_ASSIGNED_TRAIN_LAKES`` are kept
+    untouched so synthetic unit-test fixtures behave transparently.
+    """
+    assigned_train = ANNOTATOR_ASSIGNED_TRAIN_LAKES.get(annotator)
+    if assigned_train is None or candidates_df.empty:
+        return candidates_df.copy()
+
+    splits = candidates_df["split"].astype(str)
+    lakes = candidates_df["lake_id"].astype(str)
+    is_test = splits == "test"
+    is_unknown_lake = ~lakes.isin(ALL_ASSIGNED_TRAIN_LAKES)
+    is_my_train = (splits == "train") & lakes.isin(assigned_train)
+    return candidates_df.loc[is_test | is_unknown_lake | is_my_train].copy()
+
+
 def filter_candidates(
     candidates_df: pd.DataFrame,
     labels_df: pd.DataFrame,
@@ -517,10 +576,15 @@ def filter_candidates(
     lake_id: str = "all",
     auto_class: str = "all",
     flagged_only: bool = False,
+    annotator: str | None = None,
+    assigned_only: bool = False,
     sort_by_score_desc: bool = True,
 ) -> pd.DataFrame:
     """Filter candidate patches for the active annotator and sort deterministically."""
     df = candidates_df.copy()
+
+    if assigned_only and annotator:
+        df = filter_assigned_candidates(df, annotator)
 
     if flagged_only:
         if labels_df.empty or "quality_flags" not in labels_df.columns:
@@ -665,6 +729,7 @@ def main() -> None:
         boundaries_dir_str: str,
         view_mode: str,
         show_overlays: bool,
+        high_detail: bool,
         _candidate_row: dict[str, Any],
     ) -> tuple[bytes, dict[str, Any]]:
         from src.data import highres_imagery
@@ -674,6 +739,7 @@ def main() -> None:
             boundaries_dir_str,
             view_mode=view_mode,
             show_overlays=show_overlays,
+            high_detail=high_detail,
         )
 
     @st.cache_data(show_spinner=False, max_entries=128)
@@ -755,8 +821,27 @@ def main() -> None:
         st.error(f"Failed to load annotator labels `{label_path}`: {exc}")
         return
 
+    # Per-annotator lake assignment scope (full defaults True; pilot defaults False)
+    assigned_key = f"verify_assigned_only_{active_run_name}"
+    assigned_only = st.sidebar.checkbox(
+        "My assigned lakes only",
+        value=(active_run_name == "full"),
+        key=assigned_key,
+        help=(
+            "Keep all 92 held-out Guntur test patches plus only your assigned half of "
+            "the 23 Chennai train lakes (annotator_a: 12 lakes / 230 train; "
+            "annotator_b: 11 lakes / 224 train)."
+        ),
+    )
+
+    active_candidates_df = (
+        filter_assigned_candidates(candidates_df, annotator)
+        if assigned_only
+        else candidates_df
+    )
+
     # Sidebar progress & class-count summary for the active annotator ONLY
-    summary = compute_label_summary(candidates_df, labels_df)
+    summary = compute_label_summary(active_candidates_df, labels_df)
     st.sidebar.divider()
     st.sidebar.subheader(f"Progress ({annotator})")
     st.sidebar.progress(
@@ -804,9 +889,11 @@ def main() -> None:
     )
 
     lake_subset_df = (
-        candidates_df
+        active_candidates_df
         if split_filter == "all"
-        else candidates_df.loc[candidates_df["split"].astype(str) == split_filter]
+        else active_candidates_df.loc[
+            active_candidates_df["split"].astype(str) == split_filter
+        ]
     )
     lake_options = _build_unique_options(lake_subset_df["lake_id"].tolist())
     lake_filter = st.sidebar.selectbox(
@@ -816,7 +903,9 @@ def main() -> None:
         key="verify_lake_filter",
     )
 
-    auto_class_options = _build_unique_options(candidates_df["auto_class"].tolist())
+    auto_class_options = _build_unique_options(
+        active_candidates_df["auto_class"].tolist()
+    )
     auto_class_filter = st.sidebar.selectbox(
         "Auto class",
         options=auto_class_options,
@@ -838,12 +927,15 @@ def main() -> None:
         lake_id=lake_filter,
         auto_class=auto_class_filter,
         flagged_only=flagged_only,
+        annotator=annotator,
+        assigned_only=assigned_only,
         sort_by_score_desc=sort_by_score_desc,
     )
 
     filter_signature = (
         str(candidates_path),
         annotator,
+        assigned_only,
         unlabelled_only,
         flagged_only,
         split_filter,
@@ -934,8 +1026,8 @@ def main() -> None:
 
     # FEATURE A: High-Res Historical Imagery (Esri World Imagery Wayback) ABOVE Sentinel-2
     st.markdown("#### High-Res Historical Imagery (Esri World Imagery Wayback)")
-    hr_col_mode, hr_col_overlay, hr_col_enable = st.columns(
-        [3.2, 1.4, 1.4], vertical_alignment="bottom"
+    hr_col_mode, hr_col_overlay, hr_col_hd, hr_col_enable = st.columns(
+        [2.8, 1.3, 1.1, 1.3], vertical_alignment="bottom"
     )
     with hr_col_mode:
         selected_view_mode = st.segmented_control(
@@ -956,6 +1048,13 @@ def main() -> None:
             "Show lake boundary & patch box",
             value=True,
             key="highres_show_overlays",
+        )
+    with hr_col_hd:
+        ultra_hd = st.checkbox(
+            "Ultra-HD (Zoom 17, slower)",
+            value=False,
+            key="highres_ultra_hd",
+            help="Default Zoom 16 loads ~3x faster. Enable Zoom 17 for maximum detail on tricky patches.",
         )
     with hr_col_enable:
         enable_highres = st.checkbox(
@@ -980,6 +1079,7 @@ def main() -> None:
                     str(boundaries_dir),
                     view_mode,
                     show_overlays,
+                    ultra_hd,
                     row_dict,
                 )
                 st.image(
@@ -1001,6 +1101,20 @@ def main() -> None:
                     st.warning(
                         f"{failed_tiles} of {total_tiles} Wayback tile(s) could not be "
                         "fetched; fallback tiles are shown where unavailable."
+                    )
+
+                # Background prefetch next 3 patches so clicking feels instant
+                if (not is_highres_disabled_by_env()) and (cursor + 1 < total_filtered):
+                    next_rows = [
+                        filtered_df.iloc[i].to_dict()
+                        for i in range(cursor + 1, min(cursor + 4, total_filtered))
+                    ]
+                    highres_imagery.prefetch_highres_patches(
+                        next_rows,
+                        boundaries_dir,
+                        view_mode=view_mode,
+                        show_overlays=show_overlays,
+                        high_detail=ultra_hd,
                     )
         except Exception as exc:
             st.warning(

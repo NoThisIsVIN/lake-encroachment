@@ -272,7 +272,7 @@ def test_geom_to_px_rings_accuracy_and_holes() -> None:
 
 def test_get_wayback_releases_offline_fallback(tmp_path: Path) -> None:
     cache_dir = tmp_path / "wayback_cache"
-    with patch("src.data.highres_imagery.requests.get", side_effect=requests.ConnectionError("offline")):
+    with patch("requests.Session.get", side_effect=requests.ConnectionError("offline")):
         rels = hi.get_wayback_releases([2019, 2021, 2023, 2025, 2026, 2022], cache_dir=cache_dir)
 
     assert rels[2019]["id"] == "25944"
@@ -315,7 +315,7 @@ def test_get_wayback_releases_selects_closest_feb15_and_caches_json(tmp_path: Pa
     }
 
     with patch(
-        "src.data.highres_imagery.requests.get",
+        "requests.Session.get",
         return_value=_FakeResponse(json_data=fake_cfg),
     ) as mock_get:
         rels = hi.get_wayback_releases([2021, 2023], cache_dir=cache_dir)
@@ -327,9 +327,9 @@ def test_get_wayback_releases_selects_closest_feb15_and_caches_json(tmp_path: Pa
     assert rels[2023]["date"] == "2023-02-14"
     assert (cache_dir / "waybackconfig.json").is_file()
 
-    # Second call reads from cached waybackconfig.json without calling requests.get
+    # Second call reads from cached waybackconfig.json without calling session.get
     with patch(
-        "src.data.highres_imagery.requests.get",
+        "requests.Session.get",
         side_effect=AssertionError("Should have used cached waybackconfig.json"),
     ):
         rels_cached = hi.get_wayback_releases([2021, 2023], cache_dir=cache_dir)
@@ -354,7 +354,7 @@ def test_render_highres_strip_all_modes_mocked_and_cached(
             raise requests.ConnectionError("use fallback releases")
         return _FakeResponse(content=tile_bytes)
 
-    with patch("src.data.highres_imagery.requests.get", side_effect=_fake_get):
+    with patch("requests.Session.get", side_effect=_fake_get):
         png1, meta1 = hi.render_highres_strip(
             candidate_row,
             bdir,
@@ -373,6 +373,7 @@ def test_render_highres_strip_all_modes_mocked_and_cached(
         "years",
         "release_dates",
         "zoom",
+        "high_detail",
         "tiles_total",
         "tiles_cached",
         "tiles_fetched",
@@ -382,14 +383,15 @@ def test_render_highres_strip_all_modes_mocked_and_cached(
     assert expected_keys.issubset(meta1.keys())
     assert meta1["view_mode"] == view_mode
     assert meta1["show_overlays"] is True
+    assert meta1["high_detail"] is False
     assert meta1["failed_tiles"] == 0
     assert meta1["tiles_fetched"] == meta1["tiles_total"]
     assert meta1["tiles_cached"] == 0
     if view_mode == "tight":
-        assert meta1["zoom"] == 17
+        assert meta1["zoom"] == 16
         assert meta1["years"] == [2021, 2023, 2025]
     elif view_mode == "context":
-        assert meta1["zoom"] == 16
+        assert meta1["zoom"] == 15
         assert meta1["years"] == [2021, 2023, 2025]
     else:
         assert meta1["zoom"] in (14, 15, 16)
@@ -401,7 +403,7 @@ def test_render_highres_strip_all_modes_mocked_and_cached(
             raise requests.ConnectionError("use fallback releases")
         raise AssertionError(f"Expected cached tile, got network call: {url}")
 
-    with patch("src.data.highres_imagery.requests.get", side_effect=_fail_on_tile_get):
+    with patch("requests.Session.get", side_effect=_fail_on_tile_get):
         png2, meta2 = hi.render_highres_strip(
             candidate_row,
             bdir,
@@ -426,7 +428,7 @@ def test_render_highres_strip_overlays_toggle_and_failed_tile_fallback(tmp_path:
             raise requests.ConnectionError("fallback")
         return _FakeResponse(content=uniform_tile)
 
-    with patch("src.data.highres_imagery.requests.get", side_effect=_ok_get):
+    with patch("requests.Session.get", side_effect=_ok_get):
         png_on, meta_on = hi.render_highres_strip(
             candidate_row, bdir, view_mode="tight", show_overlays=True, cache_dir=cache_dir
         )
@@ -454,7 +456,7 @@ def test_render_highres_strip_overlays_toggle_and_failed_tile_fallback(tmp_path:
             raise requests.Timeout("simulated timeout")
         return _FakeResponse(content=uniform_tile)
 
-    with patch("src.data.highres_imagery.requests.get", side_effect=_partial_fail_get):
+    with patch("requests.Session.get", side_effect=_partial_fail_get):
         png_fail, meta_fail = hi.render_highres_strip(
             candidate_row, bdir, view_mode="overview", show_overlays=True, cache_dir=empty_cache
         )
@@ -534,6 +536,62 @@ def test_render_sentinel2_false_color_strip_synthetic_and_real_npz(tmp_path: Pat
 # ---------------------------------------------------------------------------
 
 
+def test_high_detail_zoom_levels_session_pool_and_prefetch(tmp_path: Path) -> None:
+    bdir, candidate_row = _make_synthetic_boundaries(tmp_path)
+    cache_dir = tmp_path / "hd_cache"
+    tile_bytes = _make_jpeg_bytes((40, 85, 65))
+
+    s1 = hi._get_http_session()
+    s2 = hi._get_http_session()
+    assert isinstance(s1, requests.Session)
+    assert s1 is s2
+
+    def _ok_get(url: str, **kwargs: Any) -> _FakeResponse:
+        if "waybackconfig.json" in url:
+            raise requests.ConnectionError("fallback")
+        return _FakeResponse(content=tile_bytes)
+
+    with patch("requests.Session.get", side_effect=_ok_get):
+        _, meta_t16 = hi.render_highres_strip(
+            candidate_row, bdir, view_mode="tight", high_detail=False, cache_dir=cache_dir
+        )
+        _, meta_t17 = hi.render_highres_strip(
+            candidate_row, bdir, view_mode="tight", high_detail=True, cache_dir=cache_dir
+        )
+        _, meta_c15 = hi.render_highres_strip(
+            candidate_row, bdir, view_mode="context", high_detail=False, cache_dir=cache_dir
+        )
+        _, meta_c16 = hi.render_highres_strip(
+            candidate_row, bdir, view_mode="context", high_detail=True, cache_dir=cache_dir
+        )
+
+    assert meta_t16["zoom"] == 16 and meta_t16["high_detail"] is False
+    assert meta_t17["zoom"] == 17 and meta_t17["high_detail"] is True
+    assert meta_c15["zoom"] == 15 and meta_c15["high_detail"] is False
+    assert meta_c16["zoom"] == 16 and meta_c16["high_detail"] is True
+
+    # Prefetcher warms up to 3 rows on a daemon thread and swallows errors gracefully
+    seen_ids: list[str] = []
+
+    def _fake_render(row: Any, *args: Any, **kwargs: Any) -> tuple[bytes, dict[str, Any]]:
+        pid = str(row["pair_id"])
+        seen_ids.append(pid)
+        if pid == "p2":
+            raise RuntimeError("transient error")
+        return b"", {}
+
+    rows = [{"pair_id": f"p{i}"} for i in range(5)]
+    with patch("src.data.highres_imagery.render_highres_strip", side_effect=_fake_render):
+        thread = hi.prefetch_highres_patches(
+            rows, bdir, view_mode="tight", show_overlays=True, high_detail=False, cache_dir=cache_dir
+        )
+        assert thread is not None
+        thread.join(timeout=5.0)
+        assert not thread.is_alive()
+
+    assert seen_ids == ["p0", "p1", "p2"]
+
+
 def test_live_wayback_patch1_render_and_cache_hit(tmp_path: Path) -> None:
     if not (FULL_BOUNDARIES_DIR / "lakes_boundaries.gpkg").is_file() or not FULL_CANDIDATES_CSV.is_file():
         pytest.skip("Full boundaries or candidates.csv not present locally")
@@ -554,6 +612,7 @@ def test_live_wayback_patch1_render_and_cache_hit(tmp_path: Path) -> None:
         FULL_BOUNDARIES_DIR,
         view_mode="tight",
         show_overlays=True,
+        high_detail=True,
         cache_dir=cache_dir,
         timeout_s=12.0,
     )
@@ -575,6 +634,7 @@ def test_live_wayback_patch1_render_and_cache_hit(tmp_path: Path) -> None:
         FULL_BOUNDARIES_DIR,
         view_mode="tight",
         show_overlays=True,
+        high_detail=True,
         cache_dir=cache_dir,
         timeout_s=12.0,
     )
