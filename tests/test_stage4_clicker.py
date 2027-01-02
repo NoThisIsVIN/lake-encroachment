@@ -1260,7 +1260,8 @@ def test_real_full_highres_and_false_color_wiring_if_present(
         assert not at.exception
         assert at.sidebar.checkbox(key="verify_assigned_only_full").value is True
         assert "chennai_korattur_lake" not in at.sidebar.selectbox(key="verify_lake_filter").options
-        assert any("#1 of 322" in str(m.value) for m in at.metric)
+        n_assigned = len(vp.filter_assigned_candidates(candidates_df, "annotator_a"))
+        assert any(f"#1 of {n_assigned}" in str(m.value) for m in at.metric)
         at.segmented_control(key="highres_view_mode").set_value("overview").run()
         assert not at.exception
         at.checkbox(key="s2_show_false_color").check().run()
@@ -1278,10 +1279,15 @@ def test_filter_assigned_candidates_full_split() -> None:
     a_df = vp.filter_assigned_candidates(candidates_df, "annotator_a")
     b_df = vp.filter_assigned_candidates(candidates_df, "annotator_b")
 
-    assert len(a_df) == 322
-    assert len(b_df) == 316
-    assert (a_df["split"] == "test").sum() == 92
-    assert (b_df["split"] == "test").sum() == 92
+    # Counts follow the local candidates.csv, so re-mining does not need new magic numbers.
+    n_test = int((candidates_df["split"] == "test").sum())
+    assert n_test > 0
+    for annotator, df in (("annotator_a", a_df), ("annotator_b", b_df)):
+        assigned = set(vp.ANNOTATOR_ASSIGNED_TRAIN_LAKES[annotator])
+        n_train = int(candidates_df["lake_id"].isin(assigned).sum())
+        assert (df["split"] == "test").sum() == n_test
+        assert len(df) == n_test + n_train
+    assert len(a_df) + len(b_df) == len(candidates_df) + n_test
     assert "chennai_korattur_lake" not in set(a_df["lake_id"])
     assert "chennai_ambattur_lake" not in set(b_df["lake_id"])
     assert set(a_df.loc[a_df["split"] == "train", "lake_id"]).isdisjoint(

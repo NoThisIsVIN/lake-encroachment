@@ -27,8 +27,8 @@
 |---|---|---|---|
 | **Phase 0** | Setup, GEE ADC auth, `SPEC.md`, `configs/project_config.yaml`, `docs/LABELLING_RUBRIC.md`, scaffold | **COMPLETE** | `925ec33` (`uv run src/gee_auth.py` green) |
 | **Phase 1** | 3-lake end-to-end pilot (`2` Chennai train + `1` Guntur test): boundaries, GEE export, patch mining, Streamlit clicker | **COMPLETE** | `12` GeoTIFFs, `40` pilot candidates, `33/33` tests |
-| **Phase 2A** | Full 28-lake automated dataset pipeline (`23` Chennai train + `5` Guntur test) | **COMPLETE** | `112` GeoTIFFs, `546` candidates (`454` train / `92` test) |
-| **Phase 2B** | Human verification of 546 candidates + blind dual-annotation Cohen's Kappa on 92 Guntur test patches | **IN PROGRESS (manual)** | Awaiting `data/labels/full_annotator_a.csv` & `full_annotator_b.csv` |
+| **Phase 2A** | Full 28-lake automated dataset pipeline (`23` Chennai train + `5` Guntur test) | **COMPLETE** | `112` GeoTIFFs, `521` candidates (`434` train / `87` test), re-mined 2027-01-02 on refined boundaries |
+| **Phase 2B** | Human verification of 521 candidates + blind dual-annotation Cohen's Kappa on 87 Guntur test patches | **IN PROGRESS (manual)** | Awaiting `data/labels/full_annotator_a.csv` & `full_annotator_b.csv` |
 | **Phase 3** | 3 baselines + frozen-encoder Siamese network trained on Chennai, evaluated on 5 unseen Guntur lakes | **NOT STARTED** | Blocked on Phase 2B verified labels |
 | **Phase 4** | Dockerized thin MCP server (5 tools + branching), Folium + Streamlit demo, 3-run repeatability & script ablation | **NOT STARTED** | Follows Phase 3 |
 | **Phase 5** | Mandatory research paper draft & Major Project handoff (Sentinel-1 + NASA–ISRO NISAR radar) | **NOT STARTED** | Follows Phase 4 |
@@ -124,26 +124,36 @@ Run full suite: `uv run --extra dev python -m pytest tests/ -v`
   - All `112/112` `status=ok`, **0 widened windows** (all base `01-15..03-15`, `±0d`), **`valid_pixel_fraction = 1.0000`**, S2 scene counts `min=12, median=24, max=51`.
   - OB band finite `[0, 1]` for all `84` files `<= 2023`; `100% NaN` for all `28` `2025` files.
 - `data/patches/pilot/` — **40** candidates (`construction=19, weeds=9, no_change=7, seasonal=5`), `arrays/` (`.npz`), `previews/` (`2.79 MB`)
-- `data/patches/full/` (`--stride 48`) — **546** candidates, `arrays/` (`103.29 MB`), `previews/` (`37.51 MB`), `candidates.csv` (`237.47 KB`)
+- `data/patches/full/` (`--stride 48`) — **521** candidates, `arrays/` (~`100 MB`), `previews/` (~`37 MB`), `candidates.csv`. The `v0.1-dataset` release still holds the older 546-candidate mine; regenerate locally with the `mine_patches` command above (about 1 minute, no Earth Engine)
   - Helper bundle (local only, gitignored): `data/patches/patches_for_teammate.zip` (`39.26 MB`, 588 preview/CSV entries, zero `.npz`) + `data/patches/STEPS.txt`
 
 ### Full Dataset Candidate Counts (`data/patches/full/candidates.csv`, `--stride 48`)
 | Split | Lakes | `construction` | `weeds` | `seasonal` | `no_change` | Total |
 |---|---:|---:|---:|---:|---:|---:|
-| `train` (Chennai) | 23 | 193 | 116 | 13 | 132 | **454** |
-| `test` (Guntur 200 km) | 5 | 16 | 30 | 5 | 41 | **92** |
-| **Total** | **28** | **209** | **146** | **18** | **173** | **546** |
+| `train` (Chennai) | 23 | 16 | 163 | 14 | 241 | **434** |
+| `test` (Guntur 200 km) | 5 | 13 | 22 | 13 | 39 | **87** |
+| **Total** | **28** | **29** | **185** | **27** | **280** | **521** |
+| *Before (old boundaries)* | *28* | *209* | *146* | *18* | *173* | *546* |
 
-> **Class-Balance Note:** Post-monsoon (`Jan 15–Mar 15`) composites yielded only **18** auto-tagged `seasonal` pairs. Several candidates may be relabelled to `seasonal` during human review. If fewer than ~40–50 verified `seasonal` pairs remain afterward, consider running an additional targeted pre-monsoon (summer) seasonal candidate pass on the same 28 lakes.
+> **Class-Balance Note:** `seasonal` is still short of the 60-100 target. All **27** tags were checked by eye and only 3 of the old 18 survived the stricter rules, so this is a smaller but much cleaner set. The limit is the data: most Chennai lakes were dry only in 2019, so post-monsoon images give few drying events. To close the gap, run the summer pass (needs Earth Engine credentials for the first command only):
+> 1. `uv run python -m src.data.export_imagery --season pre_monsoon --boundaries-dir data/manifests/full_boundaries --out-dir data/raw/full_pre_monsoon`
+> 2. `uv run python -m src.data.mine_patches --season pre_monsoon --raw-dir data/raw/full --boundaries-dir data/manifests/full_boundaries --out-dir data/patches/full --stride 48`
+>
+> The summer export has been unit-tested but not yet run against Earth Engine.
 
-### 5 Held-Out Guntur-Belt `test` Lakes (92 candidates total)
+**Auto-tag rules (`mine_patches.py`)**
+- `construction`: a cluster of 4+ connected pixels must reach past the outermost shoreline pixel of `core_lake` or `t1` open water. Change confined to the 100 m buffer never counts.
+- `seasonal`: 0.4 ha and 5 % of the lakebed in the patch switches between bare bed and clear water, in **either direction** (water -> dry -> refilled, or dry -> water). Dry means low NDWI, low NDVI and bright in SWIR, which rejects turbid shallows, flooded scrub and weeds.
+- Near-identical `seasonal` windows (50 %+ overlap, same years) are dropped. Every other window keeps its old `pair_id`: 521 of the 546 old IDs remain and none are new, so existing labels still attach.
+
+### 5 Held-Out Guntur-Belt `test` Lakes (87 candidates total)
 | `lake_id` | Name | Dist. from Guntur | Core Area | Locked Grid | `const.` | `weeds` | `seas.` | `no_chg.` | Total |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | `guntur_krosuru_cheruvu` | Krosuru Cheruvu (Palnadu, Guntur) | 41.7 km | 145.20 ha | `141×209` | 3 | 6 | 0 | 21 | **30** |
-| `guntur_pelluru_lake_ongole` | Pelluru Lake (Ongole) | 104.0 km | 101.02 ha | `119×208` | 0 | 6 | 1 | 17 | **24** |
-| `guntur_lakaram_lake` | Lakaram Lake (Khammam) *(pilot)* | 108.5 km | 28.28 ha | `132×110` | 0 | 6 | 4 | 0 | **10** |
-| `guntur_miryalaguda_lake` | Hydla Puram Lake (Miryalaguda, Nalgonda) | 111.2 km | 40.68 ha | `91×123` | 3 | 6 | 0 | 3 | **12** |
-| `guntur_pullareddy_cheruvu_suryapet` | Pullareddy Cheruvu (Suryapet) | 126.0 km | 45.13 ha | `156×140` | 10 | 6 | 0 | 0 | **16** |
+| `guntur_pelluru_lake_ongole` | Pelluru Lake (Ongole) | 104.0 km | 101.02 ha | `119×208` | 0 | 0 | 8 | 12 | **20** |
+| `guntur_lakaram_lake` | Lakaram Lake (Khammam) *(pilot)* | 108.5 km | 28.28 ha | `132×110` | 0 | 1 | 5 | 3 | **9** |
+| `guntur_miryalaguda_lake` | Hydla Puram Lake (Miryalaguda, Nalgonda) | 111.2 km | 40.68 ha | `91×123` | 2 | 7 | 0 | 3 | **12** |
+| `guntur_pullareddy_cheruvu_suryapet` | Pullareddy Cheruvu (Suryapet) | 126.0 km | 45.13 ha | `156×140` | 8 | 8 | 0 | 0 | **16** |
 
 ---
 
@@ -168,6 +178,8 @@ Run full suite: `uv run --extra dev python -m pytest tests/ -v`
 ### 3. Candidate Manifest (`data/patches/<run>/candidates.csv` — 24 columns)
 `pair_id,lake_id,lake_name,region,split,t1_year,t2_year,t3_year,row_px,col_px,center_lat,center_lon,lake_overlap_frac,auto_class,auto_score,ndwi_loss_frac,ndvi_gain_frac,ob_gain_frac,dw_built_gain_frac,dw_veg_gain_frac,dw_bare_t2_water_t3_frac,array_path,preview_path,google_earth_url`
 
+Pre-monsoon pairs use the same 24 columns with `t1_year == t2_year` and a `pair_id` of `<lake>_<year>_<year>pre_<t3>_r..._c...`. `dw_bare_t2_water_t3_frac` holds the share of lakebed that switched between bare and water, in whichever direction is larger.
+
 ### 4. Human Labels (`data/labels/<run>_<annotator>.csv` — 12 columns)
 `pair_id,lake_id,split,t1_year,t2_year,t3_year,auto_class,human_label,quality_flags,notes,annotator,timestamp_utc`
 - Valid `human_label` values: `no_change`, `seasonal`, `weeds`, `construction`, `discard`.
@@ -180,10 +192,10 @@ Run full suite: `uv run --extra dev python -m pytest tests/ -v`
 
 Currently awaiting manual human labelling (no Earth Engine setup required for `annotator_b`; preview-only bundle `patches_for_teammate.zip` + `STEPS.txt` prepared and shared externally). Teammates with an existing clone just run `git pull` to pick up the upgraded High-Res Wayback + boundary-flag clicker with no new zip download required.
 
-- **Blind Test Set (both teammates independently, 92 patches):** all 5 Guntur-belt `test` lakes.
-- **Balanced 50/50 Chennai `train` Split (454 patches total):**
-  - **`annotator_a` (12 lakes, 230 train patches):** `chennai_thiruninravur_lake`, `chennai_ambattur_lake`, `chennai_perumbakkam_lake`, `chennai_pakkam_lake`, `chennai_ayanambakkam_lake`, `chennai_ayapakkam_lake`, `chennai_nanmangalam_lake`, `chennai_keelkatalai_lake`, `chennai_narayanapuram_lake`, `chennai_manivakkam_lake`, `chennai_chitlapakkam_lake`, `chennai_araabath_lake`
-  - **`annotator_b` (11 lakes, 224 train patches):** `chennai_korattur_lake`, `chennai_retteri_lake`, `chennai_padur_lake`, `chennai_somangalam_lake`, `chennai_porur_lake`, `chennai_thiruneermalai_lake`, `chennai_mambakkam_lake`, `chennai_madambakkam_lake`, `chennai_sembakkam_lake`, `chennai_avadi_lake`, `chennai_velachery_lake`
+- **Blind Test Set (both teammates independently, 87 patches):** all 5 Guntur-belt `test` lakes.
+- **Balanced 50/50 Chennai `train` Split (434 patches total):**
+  - **`annotator_a` (12 lakes, 218 train patches):** `chennai_thiruninravur_lake`, `chennai_ambattur_lake`, `chennai_perumbakkam_lake`, `chennai_pakkam_lake`, `chennai_ayanambakkam_lake`, `chennai_ayapakkam_lake`, `chennai_nanmangalam_lake`, `chennai_keelkatalai_lake`, `chennai_narayanapuram_lake`, `chennai_manivakkam_lake`, `chennai_chitlapakkam_lake`, `chennai_araabath_lake`
+  - **`annotator_b` (11 lakes, 216 train patches):** `chennai_korattur_lake`, `chennai_retteri_lake`, `chennai_padur_lake`, `chennai_somangalam_lake`, `chennai_porur_lake`, `chennai_thiruneermalai_lake`, `chennai_mambakkam_lake`, `chennai_madambakkam_lake`, `chennai_sembakkam_lake`, `chennai_avadi_lake`, `chennai_velachery_lake`
 - **Next step once both CSVs exist in `data/labels/`:**
   1. Run `uv run python -m src.data.compute_kappa --annotator-a data/labels/full_annotator_a.csv --annotator-b data/labels/full_annotator_b.csv --split test --out-disagreements data/labels/test_disagreements.csv` (target $\kappa \ge 0.80$; exports `quality_flags_a`/`quality_flags_b` alongside disagreements and prints the Quality & Boundary Flags Summary).
   2. Run `uv run python -m src.data.export_flagged_issues --labels-dir data/labels --run full --out-dir data/labels/issue_reports` to audit boundary/coverage/quality flags (`flagged_patches.csv` and `flagged_lakes_summary.csv`).
