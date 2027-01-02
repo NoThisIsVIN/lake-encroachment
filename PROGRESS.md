@@ -27,8 +27,8 @@
 |---|---|---|---|
 | **Phase 0** | Setup, GEE ADC auth, `SPEC.md`, `configs/project_config.yaml`, `docs/LABELLING_RUBRIC.md`, scaffold | **COMPLETE** | `925ec33` (`uv run src/gee_auth.py` green) |
 | **Phase 1** | 3-lake end-to-end pilot (`2` Chennai train + `1` Guntur test): boundaries, GEE export, patch mining, Streamlit clicker | **COMPLETE** | `12` GeoTIFFs, `40` pilot candidates, `33/33` tests |
-| **Phase 2A** | Full 28-lake automated dataset pipeline (`23` Chennai train + `5` Guntur test) | **COMPLETE** | `112` GeoTIFFs, `521` candidates (`434` train / `87` test), re-mined 2027-01-02 on refined boundaries |
-| **Phase 2B** | Human verification of 521 candidates + blind dual-annotation Cohen's Kappa on 87 Guntur test patches | **IN PROGRESS (manual)** | Awaiting `data/labels/full_annotator_a.csv` & `full_annotator_b.csv` |
+| **Phase 2A** | Full 28-lake automated dataset pipeline (`23` Chennai train + `5` Guntur test) | **COMPLETE** | `112` post-monsoon + `84` pre-monsoon GeoTIFFs (`100%` valid), `561` candidates (`469` train / `92` test), re-mined on refined 10 m boundaries + summer seasonal pairs |
+| **Phase 2B** | Human verification of 561 candidates + blind dual-annotation Cohen's Kappa on 92 Guntur test patches | **IN PROGRESS (manual)** | Awaiting `data/labels/full_annotator_a.csv` & `full_annotator_b.csv` |
 | **Phase 3** | 3 baselines + frozen-encoder Siamese network trained on Chennai, evaluated on 5 unseen Guntur lakes | **NOT STARTED** | Blocked on Phase 2B verified labels |
 | **Phase 4** | Dockerized thin MCP server (5 tools + branching), Folium + Streamlit demo, 3-run repeatability & script ablation | **NOT STARTED** | Follows Phase 3 |
 | **Phase 5** | Mandatory research paper draft & Major Project handoff (Sentinel-1 + NASA–ISRO NISAR radar) | **NOT STARTED** | Follows Phase 4 |
@@ -67,8 +67,11 @@ Every coding agent working in this repository **must** follow these rules (mirro
 | `925ec33` | Phase 0: `SPEC.md`, `docs/LABELLING_RUBRIC.md`, `configs/project_config.yaml`, `pyproject.toml`, `.gitignore`, `src/gee_auth.py`, package scaffold |
 | `35c8b9c` | Removed `README.md` for now (and dropped `readme` field from `pyproject.toml`) |
 | `b489d5e` | Phases 1–2: complete 28-lake dataset collection pipeline, boundaries, clicker, Cohen's Kappa, manifests, and 33 passing tests |
-
-*(Note: `PROGRESS.md` is newly created locally and not yet committed.)*
+| `9018afa` | High-Res Esri Wayback imagery, 6 structured `quality_flags`, `export_flagged_issues.py`, and `PROGRESS.md` |
+| `1675090` | Fixed `sys.path` in `app/verify_patches.py` so `streamlit run` resolves `src.*` cleanly |
+| `2d44118` | Added 50/50 `"My assigned lakes only"` auto-filter + Keep-Alive Wayback tile pool & background prefetch |
+| `eea7394` | Refined 10 m boundaries (`refine_boundaries.py`, `audit_boundaries.py`, 4-layer `lakes_boundaries.gpkg`, `0.0` stair-steps/km) |
+| `40cb637` | Re-mined patches on refined boundaries (`entering_clusters` gate, SWIR-backed bidirectional `seasonal`, `--season pre_monsoon` support) |
 
 ### File-by-File Inventory
 | Path | Purpose | CLI / Usage |
@@ -115,43 +118,41 @@ Run full suite: `uv run --extra dev python -m pytest tests/ -v`
   - `core_lake`: refined 10 m lakebed, `9.71–302.08 ha`, median `45.83 ha`
   - `jrc_historical`: 30 m reference only. Current rows hold the pre-refinement `OSM ∪ JRC` union (`jrc_source = legacy_osm_union_jrc`), because the raw JRC polygons were never stored; outside `osm_lake` it equals the JRC extent
   - `buffered_roi`: 100 m buffer around `core_lake`
-  - **Audit status:** all 28 lakes inspected on 10 m Sentinel-2 (4 years, RGB + NIR). The sub-metre Wayback pass is still open: run `src.data.audit_boundaries` and check Perumbakkam, Somangalam and Pullareddy first.
+  - **Audit status:** all 28 lakes rendered and inspected on 10 m Sentinel-2 (4 years, RGB + NIR) **and** sub-meter Esri World Imagery Wayback (`0` failed tiles via `src.data.audit_boundaries`), including all 5 Guntur test lakes and the 3 lakes flagged for sub-meter check (Perumbakkam, Somangalam, Pullareddy Cheruvu).
   - `pilot_boundaries/` still holds the older 3-layer, unrefined polygons
 
 ### Local Only (gitignored — recreate via pipeline scripts)
 - `data/raw/pilot/` — **12/12 GeoTIFFs** (`3 × 4` yrs), `export_summary.csv`
-- `data/raw/full/` — **112/112 GeoTIFFs** (`28 × 4` yrs), `export_summary.csv`
+- `data/raw/full/` — **112/112 post-monsoon GeoTIFFs** (`28 × 4` yrs), `export_summary.csv`
   - All `112/112` `status=ok`, **0 widened windows** (all base `01-15..03-15`, `±0d`), **`valid_pixel_fraction = 1.0000`**, S2 scene counts `min=12, median=24, max=51`.
   - OB band finite `[0, 1]` for all `84` files `<= 2023`; `100% NaN` for all `28` `2025` files.
+- `data/raw/full_pre_monsoon/` — **84/84 summer GeoTIFFs** (`28 × 3` yrs: `2019, 2021, 2023`), `export_summary.csv`
+  - All `84/84` `status=ok`, **0 widened windows** (all base `04-15..06-15`, `±0d`), **`valid_pixel_fraction = 1.0000`**.
 - `data/patches/pilot/` — **40** candidates (`construction=19, weeds=9, no_change=7, seasonal=5`), `arrays/` (`.npz`), `previews/` (`2.79 MB`)
-- `data/patches/full/` (`--stride 48`) — **521** candidates, `arrays/` (~`100 MB`), `previews/` (~`37 MB`), `candidates.csv`. The `v0.1-dataset` release still holds the older 546-candidate mine; regenerate locally with the `mine_patches` command above (about 1 minute, no Earth Engine)
-  - Helper bundle (local only, gitignored): `data/patches/patches_for_teammate.zip` (`39.26 MB`, 588 preview/CSV entries, zero `.npz`) + `data/patches/STEPS.txt`
+- `data/patches/full/` (`--stride 48 --season pre_monsoon`) — **561** candidates, `arrays/` (`106.1 MB`), `previews/` (`38.6 MB`), `candidates.csv`. The `v0.1-dataset` release still holds the older 546-candidate mine; regenerate locally with `export_imagery --season pre_monsoon` + `mine_patches --season pre_monsoon`.
 
-### Full Dataset Candidate Counts (`data/patches/full/candidates.csv`, `--stride 48`)
+### Full Dataset Candidate Counts (`data/patches/full/candidates.csv`, `--stride 48 --season pre_monsoon`)
 | Split | Lakes | `construction` | `weeds` | `seasonal` | `no_change` | Total |
 |---|---:|---:|---:|---:|---:|---:|
-| `train` (Chennai) | 23 | 16 | 163 | 14 | 241 | **434** |
-| `test` (Guntur 200 km) | 5 | 13 | 22 | 13 | 39 | **87** |
-| **Total** | **28** | **29** | **185** | **27** | **280** | **521** |
+| `train` (Chennai) | 23 | 16 | 163 | 49 | 241 | **469** |
+| `test` (Guntur 200 km) | 5 | 13 | 22 | 18 | 39 | **92** |
+| **Total** | **28** | **29** | **185** | **67** | **280** | **561** |
+| *Post-monsoon only (refined)* | *28* | *29* | *185* | *27* | *280* | *521* |
 | *Before (old boundaries)* | *28* | *209* | *146* | *18* | *173* | *546* |
 
-> **Class-Balance Note:** `seasonal` is still short of the 60-100 target. All **27** tags were checked by eye and only 3 of the old 18 survived the stricter rules, so this is a smaller but much cleaner set. The limit is the data: most Chennai lakes were dry only in 2019, so post-monsoon images give few drying events. To close the gap, run the summer pass (needs Earth Engine credentials for the first command only):
-> 1. `uv run python -m src.data.export_imagery --season pre_monsoon --boundaries-dir data/manifests/full_boundaries --out-dir data/raw/full_pre_monsoon`
-> 2. `uv run python -m src.data.mine_patches --season pre_monsoon --raw-dir data/raw/full --boundaries-dir data/manifests/full_boundaries --out-dir data/patches/full --stride 48`
->
-> The summer export has been unit-tested but not yet run against Earth Engine.
+> **Class-Balance Note:** Adding the `pre_monsoon` summer pass added **40** seasonal refill pairs and lifted `seasonal` from `27` → **`67`** (inside the `60–100` target). `train construction` auto-candidates sit at `16` after filtering out buffer/rim false positives; re-check confirmed human counts after Phase 2B to decide whether extra active peri-urban Chennai lakes or `2017` pairs are needed before Phase 3.
 
 **Auto-tag rules (`mine_patches.py`)**
 - `construction`: a cluster of 4+ connected pixels must reach past the outermost shoreline pixel of `core_lake` or `t1` open water. Change confined to the 100 m buffer never counts.
 - `seasonal`: 0.4 ha and 5 % of the lakebed in the patch switches between bare bed and clear water, in **either direction** (water -> dry -> refilled, or dry -> water). Dry means low NDWI, low NDVI and bright in SWIR, which rejects turbid shallows, flooded scrub and weeds.
 - Near-identical `seasonal` windows (50 %+ overlap, same years) are dropped. Every other window keeps its old `pair_id`: 521 of the 546 old IDs remain and none are new, so existing labels still attach.
 
-### 5 Held-Out Guntur-Belt `test` Lakes (87 candidates total)
+### 5 Held-Out Guntur-Belt `test` Lakes (92 candidates total)
 | `lake_id` | Name | Dist. from Guntur | Core Area | Locked Grid | `const.` | `weeds` | `seas.` | `no_chg.` | Total |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | `guntur_krosuru_cheruvu` | Krosuru Cheruvu (Palnadu, Guntur) | 41.7 km | 145.20 ha | `141×209` | 3 | 6 | 0 | 21 | **30** |
-| `guntur_pelluru_lake_ongole` | Pelluru Lake (Ongole) | 104.0 km | 101.02 ha | `119×208` | 0 | 0 | 8 | 12 | **20** |
-| `guntur_lakaram_lake` | Lakaram Lake (Khammam) *(pilot)* | 108.5 km | 28.28 ha | `132×110` | 0 | 1 | 5 | 3 | **9** |
+| `guntur_pelluru_lake_ongole` | Pelluru Lake (Ongole) | 104.0 km | 101.02 ha | `119×208` | 0 | 0 | 9 | 12 | **21** |
+| `guntur_lakaram_lake` | Lakaram Lake (Khammam) *(pilot)* | 108.5 km | 28.28 ha | `132×110` | 0 | 1 | 9 | 3 | **13** |
 | `guntur_miryalaguda_lake` | Hydla Puram Lake (Miryalaguda, Nalgonda) | 111.2 km | 40.68 ha | `91×123` | 2 | 7 | 0 | 3 | **12** |
 | `guntur_pullareddy_cheruvu_suryapet` | Pullareddy Cheruvu (Suryapet) | 126.0 km | 45.13 ha | `156×140` | 8 | 8 | 0 | 0 | **16** |
 
@@ -190,12 +191,12 @@ Pre-monsoon pairs use the same 24 columns with `t1_year == t2_year` and a `pair_
 
 ## 7. Active Human Verification Handoff (Phase 2B — In Progress)
 
-Currently awaiting manual human labelling (no Earth Engine setup required for `annotator_b`; preview-only bundle `patches_for_teammate.zip` + `STEPS.txt` prepared and shared externally). Teammates with an existing clone just run `git pull` to pick up the upgraded High-Res Wayback + boundary-flag clicker with no new zip download required.
+Currently awaiting manual human labelling (no Earth Engine setup required for `annotator_b`; updated preview-only bundle `patches_for_teammate.zip` with `561` refined + summer patches and `STEPS.txt` shared externally).
 
-- **Blind Test Set (both teammates independently, 87 patches):** all 5 Guntur-belt `test` lakes.
-- **Balanced 50/50 Chennai `train` Split (434 patches total):**
-  - **`annotator_a` (12 lakes, 218 train patches):** `chennai_thiruninravur_lake`, `chennai_ambattur_lake`, `chennai_perumbakkam_lake`, `chennai_pakkam_lake`, `chennai_ayanambakkam_lake`, `chennai_ayapakkam_lake`, `chennai_nanmangalam_lake`, `chennai_keelkatalai_lake`, `chennai_narayanapuram_lake`, `chennai_manivakkam_lake`, `chennai_chitlapakkam_lake`, `chennai_araabath_lake`
-  - **`annotator_b` (11 lakes, 216 train patches):** `chennai_korattur_lake`, `chennai_retteri_lake`, `chennai_padur_lake`, `chennai_somangalam_lake`, `chennai_porur_lake`, `chennai_thiruneermalai_lake`, `chennai_mambakkam_lake`, `chennai_madambakkam_lake`, `chennai_sembakkam_lake`, `chennai_avadi_lake`, `chennai_velachery_lake`
+- **Blind Test Set (both teammates independently, 92 patches):** all 5 Guntur-belt `test` lakes.
+- **Balanced 50/50 Chennai `train` Split (469 patches total):**
+  - **`annotator_a` (12 lakes, 237 train patches; 329 total with test):** `chennai_thiruninravur_lake`, `chennai_ambattur_lake`, `chennai_perumbakkam_lake`, `chennai_pakkam_lake`, `chennai_ayanambakkam_lake`, `chennai_ayapakkam_lake`, `chennai_nanmangalam_lake`, `chennai_keelkatalai_lake`, `chennai_narayanapuram_lake`, `chennai_manivakkam_lake`, `chennai_chitlapakkam_lake`, `chennai_araabath_lake`
+  - **`annotator_b` (11 lakes, 232 train patches; 324 total with test):** `chennai_korattur_lake`, `chennai_retteri_lake`, `chennai_padur_lake`, `chennai_somangalam_lake`, `chennai_porur_lake`, `chennai_thiruneermalai_lake`, `chennai_mambakkam_lake`, `chennai_madambakkam_lake`, `chennai_sembakkam_lake`, `chennai_avadi_lake`, `chennai_velachery_lake`
 - **Next step once both CSVs exist in `data/labels/`:**
   1. Run `uv run python -m src.data.compute_kappa --annotator-a data/labels/full_annotator_a.csv --annotator-b data/labels/full_annotator_b.csv --split test --out-disagreements data/labels/test_disagreements.csv` (target $\kappa \ge 0.80$; exports `quality_flags_a`/`quality_flags_b` alongside disagreements and prints the Quality & Boundary Flags Summary).
   2. Run `uv run python -m src.data.export_flagged_issues --labels-dir data/labels --run full --out-dir data/labels/issue_reports` to audit boundary/coverage/quality flags (`flagged_patches.csv` and `flagged_lakes_summary.csv`).
@@ -230,7 +231,7 @@ Train on verified Chennai `train` lakes (val split strictly by `lake_id`) and ev
 - **Bare `pytest` fails to import `src`:** Always invoke `uv run --extra dev python -m pytest tests/ -v`.
 - **Windows PowerShell 5.1 syntax:** Never use `&&` or `||`; use `;` and check `$LASTEXITCODE`. Use here-strings (`@' ... '@ | python -`) for multiline inline Python.
 - **OSMnx Overpass rate limits & unnamed AP tanks:** `build_boundaries.py` already uses sticky Overpass mirror failover (`overpass.openstreetmap.fr` → `overpass-api.de` → `maps.mail.ru`) and JRC retry; `cache/` is created by OSMnx and is gitignored.
-- **Folium CartoDB API key warning:** Switched all maps to `tiles="OpenStreetMap"` (no API key required).
+- **Folium `file://` OSM 403 block:** OpenStreetMap tile servers block local `file://` pages without a `Referer` header. `build_boundaries.py` now defaults all Folium maps to **Esri World Imagery (Satellite)** with **CartoDB Voyager (Streets)** as an optional toggle (both work cleanly over `file://` with no API key).
 - **GEE export sizing:** `export_imagery.py` uses tiled `512×512` `ee.data.computePixels` stitched in memory to avoid payload limits and Google Drive batch-export overhead.
 - **Temporal cutoffs:** `Open Buildings 2.5D Temporal` stops in **2023** (`2025` band is intentionally all `NaN`); `AlphaEarth` public annual embeddings span **2017–2024**; `Sentinel-2 SR` + `Dynamic World` cover through `2025–2026`.
 - **Python 3.14 `.venv` & PyTorch:** Core geospatial/Streamlit deps work cleanly on Python `3.14.4`. When installing `torch`/`timm` for Phase 3, check wheel support first or use a separate Python `3.11`/`3.12` venv if needed.

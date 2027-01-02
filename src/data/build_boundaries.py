@@ -315,7 +315,21 @@ def _build_folium_map(
     center_lat = (bounds[1] + bounds[3]) / 2.0
     center_lon = (bounds[0] + bounds[2]) / 2.0
 
-    m = folium.Map(location=[center_lat, center_lon], zoom_start=7, tiles="OpenStreetMap")
+    m = folium.Map(location=[center_lat, center_lon], zoom_start=7, tiles=None, max_zoom=19)
+    folium.TileLayer(
+        tiles="https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
+        attr="&copy; OpenStreetMap contributors &copy; CARTO",
+        name="CartoDB Voyager (Streets)",
+        max_zoom=19,
+        show=False,
+    ).add_to(m)
+    folium.TileLayer(
+        tiles="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+        attr="Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics",
+        name="Esri World Imagery (Satellite)",
+        max_zoom=19,
+        show=True,
+    ).add_to(m)
 
     def _popup_html(row: pd.Series) -> folium.Popup:
         html = (
@@ -331,19 +345,19 @@ def _build_folium_map(
         )
         return folium.Popup(html, max_width=300)
 
-    fg_osm = folium.FeatureGroup(name="OSM polygon (blue)", show=True)
-    fg_core = folium.FeatureGroup(name="Refined 10 m core lakebed (teal)", show=True)
+    fg_osm = folium.FeatureGroup(name="OSM polygon (pink)", show=True)
+    fg_core = folium.FeatureGroup(name="Refined 10 m core lakebed (cyan)", show=True)
     fg_buf = folium.FeatureGroup(name="100 m buffered ROI (orange)", show=True)
-    fg_bbox = folium.FeatureGroup(name="Locked 10 m UTM export bbox (red dashed)", show=True)
+    fg_bbox = folium.FeatureGroup(name="Locked 10 m UTM export bbox (red dashed)", show=False)
 
     for _, row in osm_wgs.iterrows():
         folium.GeoJson(
             row.geometry.__geo_interface__,
             style_function=lambda _: {
-                "color": "#1d4ed8",
+                "color": "#f472b6",
                 "weight": 2,
-                "fillColor": "#3b82f6",
-                "fillOpacity": 0.20,
+                "fillColor": "#f472b6",
+                "fillOpacity": 0.05,
             },
             tooltip=f"OSM: {row['name']}",
             popup=_popup_html(row),
@@ -353,10 +367,10 @@ def _build_folium_map(
         folium.GeoJson(
             row.geometry.__geo_interface__,
             style_function=lambda _: {
-                "color": "#0f766e",
-                "weight": 2,
-                "fillColor": "#14b8a6",
-                "fillOpacity": 0.28,
+                "color": "#00e5ff",
+                "weight": 2.5,
+                "fillColor": "#00e5ff",
+                "fillOpacity": 0.08,
             },
             tooltip=f"Core (refined 10 m): {row['name']}",
             popup=_popup_html(row),
@@ -366,10 +380,10 @@ def _build_folium_map(
         folium.GeoJson(
             row.geometry.__geo_interface__,
             style_function=lambda _: {
-                "color": "#ea580c",
-                "weight": 2,
-                "fillColor": "#fb923c",
-                "fillOpacity": 0.08,
+                "color": "#fb923c",
+                "weight": 1.8,
+                "dashArray": "5, 4",
+                "fillOpacity": 0.0,
             },
             tooltip=f"100 m Buffer: {row['name']}",
             popup=_popup_html(row),
@@ -379,7 +393,7 @@ def _build_folium_map(
         folium.GeoJson(
             row.geometry.__geo_interface__,
             style_function=lambda _: {
-                "color": "#dc2626",
+                "color": "#ef4444",
                 "weight": 2,
                 "dashArray": "6, 6",
                 "fillOpacity": 0.0,
@@ -390,13 +404,13 @@ def _build_folium_map(
 
     fg_bbox.add_to(m)
     if jrc_gdf is not None and not jrc_gdf.empty:
-        fg_jrc = folium.FeatureGroup(name="Historical 30 m JRC reference (purple)", show=False)
+        fg_jrc = folium.FeatureGroup(name="Historical 30 m JRC reference (purple dashed)", show=True)
         for _, row in jrc_gdf.to_crs("EPSG:4326").iterrows():
             folium.GeoJson(
                 row.geometry.__geo_interface__,
                 style_function=lambda _: {
-                    "color": "#7e22ce",
-                    "weight": 1,
+                    "color": "#c084fc",
+                    "weight": 1.8,
                     "dashArray": "4, 4",
                     "fillOpacity": 0.0,
                 },
@@ -404,8 +418,8 @@ def _build_folium_map(
             ).add_to(fg_jrc)
         fg_jrc.add_to(m)
     fg_buf.add_to(m)
-    fg_core.add_to(m)
     fg_osm.add_to(m)
+    fg_core.add_to(m)
 
     # Add quick jump markers so all lakes are easy to locate across Chennai & Khammam
     for _, row in core_wgs.iterrows():
