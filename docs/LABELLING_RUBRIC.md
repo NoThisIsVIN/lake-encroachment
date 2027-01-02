@@ -35,6 +35,7 @@
 
 - **`Tight Patch` (`+150 m`) & `Wider Context` (`+350 m`):** Use `Tight Patch` to inspect roofs, roads, and soil-fill edges inside the yellow `640 × 640 m` patch box across `t1 | t2 | t3`; switch to `Wider Context` to see surrounding shoreline access roads and urban growth.
 - **`Whole Lake Overview`:** Switch to `Whole Lake Overview` whenever the cyan `core_lake` polygon looks cut off or shifted—it displays the full lake with the cyan boundary and orange `100 m` buffer so missing coverage or misaligned boundaries stand out immediately.
+- **Compare boundaries:** Cyan is always the refined 10 m `core_lake`, the only outline to label against. Tick **smooth OSM shoreline** (pink) or **historical 30 m JRC extent** (purple) to see them side by side. JRC is a blocky reference only; its steps crossing houses are expected and are not a boundary error.
 - **Cross-Check Dates & Sources:** Wayback release dates can slightly lag Sentinel-2 `Jan 15–Mar 15` capture dates. Always cross-check Wayback against the Sentinel-2 strip below (plus optional False-Color NIR where weeds glow bright red) and open **Google Earth** whenever a patch is borderline.
 
 ---

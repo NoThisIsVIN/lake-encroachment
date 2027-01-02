@@ -418,6 +418,50 @@ def test_render_highres_strip_all_modes_mocked_and_cached(
     assert meta2["failed_tiles"] == 0
 
 
+def test_reference_layer_toggles_draw_osm_and_jrc(tmp_path: Path) -> None:
+    bdir, candidate_row = _make_synthetic_boundaries(tmp_path)
+    tile = _make_jpeg_bytes((35, 60, 45))
+
+    def _ok_get(url: str, **kwargs: Any) -> _FakeResponse:
+        if "waybackconfig.json" in url:
+            raise requests.ConnectionError("fallback")
+        return _FakeResponse(content=tile)
+
+    def _render(layers: tuple[str, ...], **kwargs: Any) -> tuple[bytes, dict[str, Any]]:
+        with patch("requests.Session.get", side_effect=_ok_get):
+            return hi.render_highres_strip(
+                candidate_row, bdir, view_mode="overview", reference_layers=layers,
+                cache_dir=tmp_path / "tiles", **kwargs,
+            )
+
+    # GeoPackages built before refinement have no comparison layers: skipped, never an error.
+    assert hi.load_reference_geometries(bdir, "demo_lake") == {}
+    base_png, base_meta = _render(())
+    missing_png, missing_meta = _render(("osm_lake", "jrc_historical"))
+    assert base_meta["reference_layers"] == missing_meta["reference_layers"] == []
+    assert missing_png == base_png
+
+    core, _, _ = hi.load_lake_geometries(bdir, "demo_lake")
+    for layer, geom in (("osm_lake", core.buffer(-60.0)), ("jrc_historical", core.buffer(60.0))):
+        gpd.GeoDataFrame([{"lake_id": "demo_lake", "geometry": geom}], crs="EPSG:32644").to_file(
+            bdir / "lakes_boundaries.gpkg", layer=layer, driver="GPKG"
+        )
+    # Force a new mtime so coarse filesystem clocks cannot hide the cache invalidation.
+    stat = (bdir / "lakes_boundaries.gpkg").stat()
+    os.utime(bdir / "lakes_boundaries.gpkg", ns=(stat.st_atime_ns, stat.st_mtime_ns + 10_000_000))
+
+    osm_png, osm_meta = _render(("osm_lake",))
+    both_png, both_meta = _render(("jrc_historical", "osm_lake"))
+    assert osm_meta["reference_layers"] == ["osm_lake"]
+    assert both_meta["reference_layers"] == ["osm_lake", "jrc_historical"]
+    assert len({base_png, osm_png, both_png}) == 3
+    _, hidden_meta = _render(("osm_lake",), show_overlays=False, show_patch_box=False)
+    assert hidden_meta["show_overlays"] is False
+
+    with pytest.raises(ValueError, match="reference_layers"):
+        _render(("core_lake",))
+
+
 def test_render_highres_strip_overlays_toggle_and_failed_tile_fallback(tmp_path: Path) -> None:
     bdir, candidate_row = _make_synthetic_boundaries(tmp_path)
     cache_dir = tmp_path / "tiles_cache"

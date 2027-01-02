@@ -1,6 +1,19 @@
-"""Stage 1: Build refined lake boundaries (OSM + JRC GSW + buffer) and locked 10 m UTM grids.
+"""Stage 1: Build refined 10 m lake boundaries and locked 10 m UTM grids.
 
-Usage:
+GeoPackage layers (all ``EPSG:32644``):
+    osm_lake        smooth OpenStreetMap shoreline
+    core_lake       refined 10 m lakebed (``src.data.refine_boundaries``)
+    jrc_historical  30 m JRC extent, reference only, never part of ``core_lake``
+    buffered_roi    100 m shoreline buffer around ``core_lake``
+
+Refine existing boundaries from local GeoTIFFs (no Earth Engine or network needed):
+    uv run python -m src.data.build_boundaries --refine-only \
+        --manifest data/manifests/full_lakes.csv \
+        --raw-dir data/raw/full \
+        --out-dir data/manifests/full_boundaries
+
+Build from scratch (OSM + Earth Engine). ``core_lake`` starts as the smooth ``osm_lake``; export
+imagery on the locked grid, then run ``--refine-only``:
     uv run python -m src.data.build_boundaries \
         --manifest data/manifests/pilot_lakes.csv \
         --out-dir data/manifests/pilot_boundaries
@@ -21,13 +34,20 @@ import folium
 import geopandas as gpd
 import osmnx as ox
 import pandas as pd
+import pyogrio
 import requests
-from shapely.geometry import box, shape
+from shapely.geometry import shape
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 from shapely.validation import make_valid
 
 from src.data.config import DEFAULT_CONFIG_PATH, haversine_km, load_config
+from src.data.refine_boundaries import (
+    load_lake_stacks,
+    locked_box,
+    polygonal,
+    refine_core_geometry,
+)
 from src.gee_auth import initialize_ee
 
 REQUIRED_MANIFEST_COLUMNS = {
@@ -55,6 +75,12 @@ _EXCLUDED_WATER_TYPES = {
 }
 
 _VALID_SPLITS = {"train", "val", "test"}
+
+# jrc_source attribute values: where a jrc_historical geometry came from.
+JRC_SOURCE_GSW = "jrc_gsw_max_extent"
+# Boundaries built before refinement only stored the union, so that union is what is preserved.
+# Outside osm_lake it is exactly the JRC extent.
+JRC_SOURCE_LEGACY = "legacy_osm_union_jrc"
 
 _OVERPASS_MIRRORS = (
     "https://overpass.openstreetmap.fr/api",
@@ -277,6 +303,7 @@ def _build_folium_map(
     buf_gdf: gpd.GeoDataFrame,
     bbox_gdf: gpd.GeoDataFrame,
     out_html: Path,
+    jrc_gdf: gpd.GeoDataFrame | None = None,
 ) -> None:
     """Create interactive Folium inspection map (reprojected to EPSG:4326)."""
     osm_wgs = osm_gdf.to_crs("EPSG:4326")
@@ -305,7 +332,7 @@ def _build_folium_map(
         return folium.Popup(html, max_width=300)
 
     fg_osm = folium.FeatureGroup(name="OSM polygon (blue)", show=True)
-    fg_core = folium.FeatureGroup(name="JRC+OSM core lakebed (teal)", show=True)
+    fg_core = folium.FeatureGroup(name="Refined 10 m core lakebed (teal)", show=True)
     fg_buf = folium.FeatureGroup(name="100 m buffered ROI (orange)", show=True)
     fg_bbox = folium.FeatureGroup(name="Locked 10 m UTM export bbox (red dashed)", show=True)
 
@@ -331,7 +358,7 @@ def _build_folium_map(
                 "fillColor": "#14b8a6",
                 "fillOpacity": 0.28,
             },
-            tooltip=f"Core (JRC+OSM): {row['name']}",
+            tooltip=f"Core (refined 10 m): {row['name']}",
             popup=_popup_html(row),
         ).add_to(fg_core)
 
@@ -362,6 +389,20 @@ def _build_folium_map(
         ).add_to(fg_bbox)
 
     fg_bbox.add_to(m)
+    if jrc_gdf is not None and not jrc_gdf.empty:
+        fg_jrc = folium.FeatureGroup(name="Historical 30 m JRC reference (purple)", show=False)
+        for _, row in jrc_gdf.to_crs("EPSG:4326").iterrows():
+            folium.GeoJson(
+                row.geometry.__geo_interface__,
+                style_function=lambda _: {
+                    "color": "#7e22ce",
+                    "weight": 1,
+                    "dashArray": "4, 4",
+                    "fillOpacity": 0.0,
+                },
+                tooltip=f"JRC reference: {row['name']}",
+            ).add_to(fg_jrc)
+        fg_jrc.add_to(m)
     fg_buf.add_to(m)
     fg_core.add_to(m)
     fg_osm.add_to(m)
@@ -447,12 +488,157 @@ def _fetch_jrc_with_retry(
     raise RuntimeError(f"JRC fetch failed after {max_attempts} attempts: {last_err}") from last_err
 
 
+def _write_boundary_artifacts(
+    out_dir: Path,
+    records: dict[str, list[dict[str, Any]]],
+    csv_rows: list[dict[str, Any]],
+    target_crs: str,
+) -> pd.DataFrame:
+    """Write GeoPackage layers, locked grid CSV, and Folium map; return the grid table."""
+    gdfs = {
+        layer: gpd.GeoDataFrame(rows, geometry="geometry", crs=target_crs)
+        for layer, rows in records.items()
+        if rows
+    }
+    out_dir.mkdir(parents=True, exist_ok=True)
+    gpkg_path = out_dir / "lakes_boundaries.gpkg"
+    tmp_path = out_dir / "lakes_boundaries.tmp.gpkg"
+    tmp_path.unlink(missing_ok=True)
+    for layer in ("osm_lake", "core_lake", "jrc_historical", "buffered_roi"):
+        if layer in gdfs:
+            gdfs[layer].to_file(tmp_path, layer=layer, driver="GPKG")
+    tmp_path.replace(gpkg_path)
+
+    csv_path = out_dir / "lakes_locked_grid.csv"
+    grid_df = pd.DataFrame(csv_rows)
+    grid_df.to_csv(csv_path, index=False)
+
+    bbox_gdf = gpd.GeoDataFrame(
+        [{**row, "geometry": locked_box(row)} for row in csv_rows], geometry="geometry", crs=target_crs
+    )
+    map_path = out_dir / "lakes_map.html"
+    _build_folium_map(
+        gdfs["osm_lake"],
+        gdfs["core_lake"],
+        gdfs["buffered_roi"],
+        bbox_gdf,
+        map_path,
+        jrc_gdf=gdfs.get("jrc_historical"),
+    )
+    if "pilot" in out_dir.name.lower():
+        shutil.copyfile(map_path, out_dir / "pilot_lakes_map.html")
+
+    print("\n=== Stage 1 Boundary Summary ===")
+    cols = [
+        "lake_id",
+        "split",
+        "osm_area_ha",
+        "jrc_area_ha",
+        "core_area_ha",
+        "buffered_area_ha",
+        "width_px",
+        "height_px",
+        "approx_patches_64",
+    ]
+    print(grid_df[cols].to_string(index=False))
+    print(f"\nSaved GeoPackage: {gpkg_path}")
+    print(f"Saved Grid CSV:   {csv_path}")
+    print(f"Saved Folium Map: {map_path}")
+    return grid_df
+
+
+def refine_existing_boundaries(
+    manifest_path: Path,
+    out_dir: Path,
+    raw_dir: Path,
+    config_path: Path = DEFAULT_CONFIG_PATH,
+) -> pd.DataFrame:
+    """Refine ``core_lake`` in an existing boundaries directory from local aligned GeoTIFFs.
+
+    Needs no Earth Engine or network access. Locked grids are never changed: water found outside
+    OSM is clipped so the shoreline buffer still fits, which keeps exported rasters aligned.
+    Re-running is idempotent because the inputs (``osm_lake``, ``jrc_historical``) are preserved.
+    """
+    cfg = load_config(config_path)
+    manifest = pd.read_csv(manifest_path)
+    validate_manifest(manifest, cfg)
+    target_crs = cfg["imagery"]["crs"]
+    buffer_m = float(cfg["imagery"]["shoreline_buffer_m"])
+    min_area_ha = float(cfg["geography"]["min_lake_area_ha"])
+    years = [int(y) for y in cfg["imagery"]["default_years"]]
+
+    gpkg_path = out_dir / "lakes_boundaries.gpkg"
+    grid_df = pd.read_csv(out_dir / "lakes_locked_grid.csv")
+    if set(grid_df["lake_id"]) != set(manifest["lake_id"]):
+        raise ValueError("Manifest and locked grid CSV list different lakes; rebuild boundaries first.")
+
+    layers = {str(name) for name, _ in pyogrio.list_layers(gpkg_path)}
+
+    def _read(layer: str) -> gpd.GeoDataFrame:
+        return gpd.read_file(gpkg_path, layer=layer).to_crs(target_crs).set_index("lake_id")
+
+    osm_gdf = _read("osm_lake")
+    has_jrc = "jrc_historical" in layers
+    jrc_gdf = _read("jrc_historical" if has_jrc else "core_lake")
+
+    records: dict[str, list[dict[str, Any]]] = {
+        "osm_lake": [],
+        "core_lake": [],
+        "jrc_historical": [],
+        "buffered_roi": [],
+    }
+    csv_rows: list[dict[str, Any]] = []
+    for row in grid_df.to_dict("records"):
+        lake_id = str(row["lake_id"])
+        osm_geom = osm_gdf.geometry[lake_id]
+        jrc_geom = jrc_gdf.geometry[lake_id] if lake_id in jrc_gdf.index else None
+        stacks, transform = load_lake_stacks(raw_dir / lake_id, years, row)
+        missing = sorted(set(years) - set(stacks))
+        if missing:
+            raise FileNotFoundError(f"Missing GeoTIFFs for {lake_id} in {raw_dir}: {missing}")
+
+        grid_box = locked_box(row)
+        # 0.5 m slack absorbs buffer discretization so the grid always covers buffered_roi.
+        allowed = grid_box.buffer(-(buffer_m + 0.5), join_style="mitre")
+        core_geom = refine_core_geometry(
+            osm_geom,
+            stacks,
+            transform,
+            allowed_geom=allowed,
+            jrc_geom=polygonal(jrc_geom) if jrc_geom is not None else None,
+        )
+        buffered_geom = make_valid(core_geom.buffer(buffer_m))
+        if not grid_box.covers(buffered_geom):
+            raise ValueError(f"Refined buffer of {lake_id} leaves the locked grid; re-export needed.")
+        if core_geom.area / 1e4 < min_area_ha:
+            raise ValueError(f"Lake {lake_id} refined core is below the {min_area_ha} ha minimum.")
+
+        meta = {
+            **row,
+            "core_area_ha": round(core_geom.area / 1e4, 2),
+            "buffered_area_ha": round(buffered_geom.area / 1e4, 2),
+        }
+        records["osm_lake"].append({**meta, "geometry": osm_geom})
+        records["core_lake"].append({**meta, "geometry": core_geom})
+        records["buffered_roi"].append({**meta, "geometry": buffered_geom})
+        if jrc_geom is not None:
+            source = jrc_gdf.loc[lake_id, "jrc_source"] if has_jrc else JRC_SOURCE_LEGACY
+            records["jrc_historical"].append({**meta, "jrc_source": source, "geometry": jrc_geom})
+        csv_rows.append(meta)
+
+    return _write_boundary_artifacts(out_dir, records, csv_rows, target_crs)
+
+
 def build_all_boundaries(
     manifest_path: Path,
     out_dir: Path,
     config_path: Path = DEFAULT_CONFIG_PATH,
 ) -> pd.DataFrame:
-    """Build refined boundaries, locked UTM grid CSV, GPKG, and Folium HTML map."""
+    """Fetch OSM + JRC boundaries and lock the 10 m UTM grid, GPKG, CSV, and Folium map.
+
+    ``core_lake`` is the smooth ``osm_lake`` until ``refine_existing_boundaries`` runs. The grid is
+    sized from OSM and JRC together so exports already cover any historical lakebed.
+    """
     ox.settings.use_cache = True
     ox.settings.overpass_rate_limit = False
 
@@ -474,10 +660,12 @@ def build_all_boundaries(
     out_dir.mkdir(parents=True, exist_ok=True)
     mirrors = list(_OVERPASS_MIRRORS)
 
-    osm_records: list[dict[str, Any]] = []
-    core_records: list[dict[str, Any]] = []
-    buf_records: list[dict[str, Any]] = []
-    bbox_records: list[dict[str, Any]] = []
+    records: dict[str, list[dict[str, Any]]] = {
+        "osm_lake": [],
+        "core_lake": [],
+        "jrc_historical": [],
+        "buffered_roi": [],
+    }
     csv_rows: list[dict[str, Any]] = []
 
     for _, row in df.iterrows():
@@ -503,7 +691,8 @@ def build_all_boundaries(
         jrc_geom = _fetch_jrc_with_retry(osm_geom, cfg)
 
         parts = [osm_geom] + ([jrc_geom] if jrc_geom is not None else [])
-        core_geom = make_valid(unary_union(parts))
+        grid_extent = make_valid(unary_union(parts)).buffer(buffer_m)
+        core_geom = osm_geom
 
         osm_area_ha = float(osm_geom.area / 10000.0)
         jrc_area_ha = float(jrc_geom.area / 10000.0) if jrc_geom is not None else 0.0
@@ -516,11 +705,10 @@ def build_all_boundaries(
         buffered_geom = make_valid(core_geom.buffer(buffer_m))
         buffered_area_ha = float(buffered_geom.area / 10000.0)
 
-        minx, miny, maxx, maxy = lock_utm_bbox(buffered_geom, scale_m=scale_m, min_span_m=min_span_m)
+        minx, miny, maxx, maxy = lock_utm_bbox(grid_extent, scale_m=scale_m, min_span_m=min_span_m)
         width_px = int(round((maxx - minx) / scale_m))
         height_px = int(round((maxy - miny) / scale_m))
         approx_patches_64 = (width_px // patch_px) * (height_px // patch_px)
-        bbox_geom = box(minx, miny, maxx, maxy)
 
         meta = {
             "lake_id": lake_id,
@@ -542,57 +730,21 @@ def build_all_boundaries(
             "scale_m": scale_m,
         }
 
-        osm_records.append({**meta, "geometry": osm_geom})
-        core_records.append({**meta, "geometry": core_geom})
-        buf_records.append({**meta, "geometry": buffered_geom})
-        bbox_records.append({**meta, "geometry": bbox_geom})
+        records["osm_lake"].append({**meta, "geometry": osm_geom})
+        records["core_lake"].append({**meta, "geometry": core_geom})
+        records["buffered_roi"].append({**meta, "geometry": buffered_geom})
+        if jrc_geom is not None:
+            records["jrc_historical"].append(
+                {**meta, "jrc_source": JRC_SOURCE_GSW, "geometry": jrc_geom}
+            )
         csv_rows.append(meta)
 
-    osm_gdf = gpd.GeoDataFrame(osm_records, crs=target_crs)
-    core_gdf = gpd.GeoDataFrame(core_records, crs=target_crs)
-    buf_gdf = gpd.GeoDataFrame(buf_records, crs=target_crs)
-    bbox_gdf = gpd.GeoDataFrame(bbox_records, crs=target_crs)
-
-    gpkg_path = out_dir / "lakes_boundaries.gpkg"
-    if gpkg_path.exists():
-        gpkg_path.unlink()
-    osm_gdf.to_file(gpkg_path, layer="osm_lake", driver="GPKG")
-    core_gdf.to_file(gpkg_path, layer="core_lake", driver="GPKG")
-    buf_gdf.to_file(gpkg_path, layer="buffered_roi", driver="GPKG")
-
-    csv_path = out_dir / "lakes_locked_grid.csv"
-    grid_df = pd.DataFrame(csv_rows)
-    grid_df.to_csv(csv_path, index=False)
-
-    map_path = out_dir / "lakes_map.html"
-    _build_folium_map(osm_gdf, core_gdf, buf_gdf, bbox_gdf, map_path)
-    if "pilot" in out_dir.name.lower():
-        pilot_map_path = out_dir / "pilot_lakes_map.html"
-        shutil.copyfile(map_path, pilot_map_path)
-
-    print("\n=== Stage 1 Boundary Summary ===")
-    cols = [
-        "lake_id",
-        "split",
-        "osm_area_ha",
-        "jrc_area_ha",
-        "core_area_ha",
-        "buffered_area_ha",
-        "width_px",
-        "height_px",
-        "approx_patches_64",
-    ]
-    print(grid_df[cols].to_string(index=False))
-    print(f"\nSaved GeoPackage: {gpkg_path}")
-    print(f"Saved Grid CSV:   {csv_path}")
-    print(f"Saved Folium Map: {map_path}")
-
-    return grid_df
+    return _write_boundary_artifacts(out_dir, records, csv_rows, target_crs)
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Build refined OSM + JRC GSW lake boundaries and locked 10 m UTM grids."
+        description="Build refined 10 m lake boundaries and locked 10 m UTM grids."
     )
     parser.add_argument("--manifest", type=Path, required=True, help="Path to lake manifest CSV.")
     parser.add_argument("--out-dir", type=Path, required=True, help="Output directory for artifacts.")
@@ -602,7 +754,28 @@ def main(argv: list[str] | None = None) -> int:
         default=DEFAULT_CONFIG_PATH,
         help="Path to project_config.yaml.",
     )
+    parser.add_argument(
+        "--refine-only",
+        action="store_true",
+        help="Refine core_lake in --out-dir from local GeoTIFFs in --raw-dir (no Earth Engine).",
+    )
+    parser.add_argument(
+        "--raw-dir",
+        type=Path,
+        default=None,
+        help="Directory of <lake_id>/<year>.tif GeoTIFFs (required with --refine-only).",
+    )
     args = parser.parse_args(argv)
+    if args.refine_only:
+        if args.raw_dir is None:
+            parser.error("--refine-only requires --raw-dir")
+        refine_existing_boundaries(
+            manifest_path=args.manifest,
+            out_dir=args.out_dir,
+            raw_dir=args.raw_dir,
+            config_path=args.config,
+        )
+        return 0
     build_all_boundaries(manifest_path=args.manifest, out_dir=args.out_dir, config_path=args.config)
     return 0
 

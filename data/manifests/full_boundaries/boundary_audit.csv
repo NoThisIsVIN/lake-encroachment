@@ -1,0 +1,29 @@
+lake_id,split,osm_ha,old_core_ha,core_ha,old_stairs_per_km,core_stairs_per_km,old_built_px_2019,core_built_px_2019,verdict,finding,inspected_on
+chennai_ambattur_lake,train,161.3,190.1,160.9,15.9,0.0,2935,468,ok,Old outline covered houses on the W and SW shore and a marsh across the N railway; removed. Shore matches water in all 4 years.,sentinel2_10m_2019_2021_2023_2025
+chennai_velachery_lake,train,20.3,22.9,18.9,4.8,0.0,832,421,ok,Old outline took in a strip of houses on the S shore; removed. OSM west channel tip trimmed (built every year).,sentinel2_10m_2019_2021_2023_2025
+chennai_korattur_lake,train,216.2,230.6,215.8,11.8,0.0,1755,669,ok,Small NW shore gain (0.8 ha). Blocks over W houses removed.,sentinel2_10m_2019_2021_2023_2025
+chennai_retteri_lake,train,125.3,142.9,124.1,12.5,0.0,1645,261,ok,"Twin basins split by the highway; highway no longer inside the lake. 2025 dry bed is desilting works, kept as lakebed.",sentinel2_10m_2019_2021_2023_2025
+chennai_thiruninravur_lake,train,303.6,312.9,302.1,8.8,0.0,812,486,ok,"Mostly weeds or dry bed, OSM tank boundary kept. Detached JRC pond to the N removed.",sentinel2_10m_2019_2021_2023_2025
+chennai_pakkam_lake,train,112.6,119.0,111.6,6.6,0.0,1589,856,ok,Old outline covered houses along the S shore; removed. N bund now followed.,sentinel2_10m_2019_2021_2023_2025
+chennai_ayanambakkam_lake,train,77.4,83.0,76.0,8.6,0.0,879,431,ok,Detached JRC blocks over E fields removed.,sentinel2_10m_2019_2021_2023_2025
+chennai_avadi_lake,train,32.0,37.4,31.8,12.5,0.0,505,47,ok,JRC blocks over N houses and road removed. Shore matches water to about 1 px.,sentinel2_10m_2019_2021_2023_2025
+chennai_madambakkam_lake,train,36.4,39.8,35.7,9.5,0.0,543,334,ok,N block over fields removed. OSM jetty artefacts at the NW corner trimmed.,sentinel2_10m_2019_2021_2023_2025
+chennai_araabath_lake,train,10.9,11.9,9.7,5.0,0.0,193,28,ok,Blocky W edge over houses removed. Narrow S tail trimmed (built every year).,sentinel2_10m_2019_2021_2023_2025
+chennai_thiruneermalai_lake,train,62.8,75.7,61.2,10.4,0.0,1702,718,ok,E shore cut slightly short by OSM; 0.9 ha of water added. Detached W pond across the road and S houses removed.,sentinel2_10m_2019_2021_2023_2025
+chennai_ayapakkam_lake,train,29.6,34.8,28.8,10.8,0.0,406,132,ok,Detached SW block over fields and a road removed.,sentinel2_10m_2019_2021_2023_2025
+chennai_sembakkam_lake,train,34.8,37.8,34.2,7.0,0.0,519,247,ok,Missed NW corner of open water added. SW blocks over houses removed.,sentinel2_10m_2019_2021_2023_2025
+chennai_keelkatalai_lake,train,24.4,32.2,23.9,10.0,0.0,1599,981,ok,Twin basins split by the road; W block over bare plots removed.,sentinel2_10m_2019_2021_2023_2025
+chennai_perumbakkam_lake,train,66.4,95.4,66.2,16.2,0.0,2143,335,ok,"Worst old outline: about 29 ha of SW houses, NW marsh and a separate NE pond removed. NW marsh may be former lakebed; check in sub-metre imagery.",sentinel2_10m_2019_2021_2023_2025
+chennai_narayanapuram_lake,train,16.1,23.2,14.7,14.7,0.0,1140,344,ok,"Old outline covered housing on the E, S and W; removed.",sentinel2_10m_2019_2021_2023_2025
+chennai_padur_lake,train,57.2,81.8,65.9,14.2,0.0,627,244,fixed: incomplete_waterbody_coverage,"OSM missed S bays that hold water most years; about 9 ha added. Bunds between the bays stay outside, so the S edge is toothed.",sentinel2_10m_2019_2021_2023_2025
+chennai_nanmangalam_lake,train,40.3,55.6,40.1,15.7,0.0,924,21,ok,Old outline covered S and W housing; removed.,sentinel2_10m_2019_2021_2023_2025
+chennai_porur_lake,train,52.6,71.1,61.7,16.0,0.0,925,639,fixed: incomplete_waterbody_coverage,OSM cut off the S arm; about 10 ha of open water added. Ponds W of the bypass are not connected and stay out.,sentinel2_10m_2019_2021_2023_2025
+chennai_chitlapakkam_lake,train,20.1,22.6,19.6,11.5,0.0,673,390,ok,Blocky S edge over houses removed. Two planted islands stay inside.,sentinel2_10m_2019_2021_2023_2025
+chennai_somangalam_lake,train,92.7,123.0,102.7,14.2,0.0,220,108,fixed: incomplete_waterbody_coverage,OSM V-notch in the NW is partly flooded; about 11 ha added. The rest of the notch is ambiguous at 10 m; check in sub-metre imagery.,sentinel2_10m_2019_2021_2023_2025
+chennai_manivakkam_lake,train,47.4,60.4,46.5,14.0,0.0,393,84,ok,"Detached dry field to the SE (JRC only, never wet 2019-2025) removed.",sentinel2_10m_2019_2021_2023_2025
+chennai_mambakkam_lake,train,43.7,47.6,44.0,8.5,0.0,0,0,ok,"Blocks over SW land, a construction site by 2023, removed. Shore matches water.",sentinel2_10m_2019_2021_2023_2025
+guntur_lakaram_lake,test,29.0,32.2,28.3,8.1,0.0,183,27,ok,Two basins with a dry embankment between them. Blocks over W houses removed.,sentinel2_10m_2019_2021_2023_2025
+guntur_pullareddy_cheruvu_suryapet,test,44.5,55.1,45.1,10.6,0.0,415,39,fixed: incomplete_waterbody_coverage,2019 open water SE of OSM added (1.8 ha). Weed fringe between the NW OSM edge and houses is not resolved at 10 m; check in sub-metre imagery.,sentinel2_10m_2019_2021_2023_2025
+guntur_miryalaguda_lake,test,40.9,41.3,40.7,4.2,0.0,85,64,ok,"Almost fully covered by weeds from 2021 on, open water in 2019. Real lake, OSM edge kept.",sentinel2_10m_2019_2021_2023_2025
+guntur_krosuru_cheruvu,test,145.8,147.5,145.2,3.6,0.0,167,121,ok,Small N blocks removed. OSM shore already good.,sentinel2_10m_2019_2021_2023_2025
+guntur_pelluru_lake_ongole,test,99.9,124.5,101.0,14.6,0.0,2,0,ok,Old outline included part of a separate flooded basin SE of the bund; removed. W shore widened by about 1 px.,sentinel2_10m_2019_2021_2023_2025
