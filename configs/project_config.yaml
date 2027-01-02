@@ -32,6 +32,9 @@ imagery:
   shoreline_buffer_m: 100
   composite_start_mmdd: "01-15"  # Post-monsoon 60-day median composite
   composite_end_mmdd: "03-15"
+  seasons:  # Selected with --season; composite_start/end_mmdd above stays the default
+    post_monsoon: {start_mmdd: "01-15", end_mmdd: "03-15"}
+    pre_monsoon: {start_mmdd: "04-15", end_mmdd: "06-15"}  # Summer low water, seasonal pairs only
   cloud_score_band: "cs_cdf"
   cloud_score_threshold: 0.60
   min_valid_pixel_coverage: 0.80  # Agent widens date window if below 80%

@@ -5,12 +5,15 @@ from __future__ import annotations
 import datetime as dt
 import math
 from pathlib import Path
+from unittest.mock import patch
 
+import geopandas as gpd
 import numpy as np
 import pandas as pd
 import pytest
 import rasterio
 from rasterio.transform import Affine
+from shapely.geometry import box
 
 from src.data.config import DEFAULT_CONFIG_PATH, load_config
 from src.data.export_imagery import (
@@ -18,8 +21,10 @@ from src.data.export_imagery import (
     _is_valid_existing_tif,
     _write_geotiff_atomic,
     compute_date_window,
+    config_for_season,
     compute_tile_specs,
     expected_band_names,
+    export_all_imagery,
     make_locked_transform,
 )
 
@@ -39,6 +44,52 @@ def test_date_window_widening() -> None:
 
     s30, e30 = compute_date_window(2025, "01-15", "03-15", 30)
     assert (s30, e30) == (dt.date(2024, 12, 16), dt.date(2025, 4, 14))
+
+
+def test_season_windows_keep_pinned_collections_and_never_overlap() -> None:
+    cfg = load_config(DEFAULT_CONFIG_PATH)
+    post, pre = config_for_season(cfg, "post_monsoon"), config_for_season(cfg, "pre_monsoon")
+    assert post == cfg  # the default season is the existing composite window
+    assert pre["gee_collections"] == cfg["gee_collections"]
+    assert pre["gee_collections"]["sentinel2_sr"] == "COPERNICUS/S2_SR_HARMONIZED"
+    assert pre["gee_collections"]["cloud_score_plus"] == "GOOGLE/CLOUD_SCORE_PLUS/V1/S2_HARMONIZED"
+    window = (pre["imagery"]["composite_start_mmdd"], pre["imagery"]["composite_end_mmdd"])
+    assert window == ("04-15", "06-15")
+    assert cfg["imagery"]["composite_start_mmdd"] == "01-15"  # input is not mutated
+    # Even at +/-30 days, summer composites cannot reach back into the post-monsoon window.
+    assert compute_date_window(2021, *window, 30)[0] > compute_date_window(2021, "01-15", "03-15")[1]
+    with pytest.raises(ValueError, match="Unknown season"):
+        config_for_season(cfg, "monsoon")
+
+
+def test_export_refuses_to_mix_seasons_in_one_directory(tmp_path: Path) -> None:
+    bdir = tmp_path / "bounds"
+    bdir.mkdir()
+    row = {
+        "lake_id": "l", "name": "L", "region": "chennai", "split": "train",
+        "bbox_minx": 405900.0, "bbox_miny": 1449680.0, "bbox_maxx": 406540.0, "bbox_maxy": 1450320.0,
+        "width_px": 64, "height_px": 64, "crs": "EPSG:32644", "scale_m": 10,
+    }  # fmt: skip
+    pd.DataFrame([row]).to_csv(bdir / "lakes_locked_grid.csv", index=False)
+    geom = box(405900.0, 1449680.0, 406540.0, 1450320.0)
+    gpd.GeoDataFrame([{"lake_id": "l", "geometry": geom}], crs="EPSG:32644").to_file(
+        bdir / "lakes_boundaries.gpkg", layer="buffered_roi", driver="GPKG"
+    )
+    # Released GeoTIFFs carry no season tag and count as post-monsoon.
+    _write_geotiff_atomic(
+        out_path=tmp_path / "raw" / "l" / "2021.tif",
+        array=np.full((9, 64, 64), 0.15, dtype=np.float32),
+        crs="EPSG:32644",
+        transform=make_locked_transform(405900.0, 1450320.0, 10.0),
+        band_names=EXPECTED_BANDS,
+        tags={"window_start": "2021-01-15"},
+    )
+    kwargs = {"boundaries_dir": bdir, "out_dir": tmp_path / "raw", "years": [2021]}
+    with patch("src.data.export_imagery.initialize_ee", side_effect=AssertionError("no GEE call")):
+        summary = export_all_imagery(**kwargs)
+        assert summary["status"].tolist() == ["skipped_existing"]
+        with pytest.raises(ValueError, match="separate --out-dir"):
+            export_all_imagery(**kwargs, season="pre_monsoon")
 
 
 def test_tile_specs_cover_large_grid_without_gaps_or_overlap() -> None:

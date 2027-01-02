@@ -5,11 +5,18 @@ Usage:
         --boundaries-dir data/manifests/pilot_boundaries \
         --out-dir data/raw/pilot \
         --years 2019 2021 2023 2025
+
+Summer low-water composites (Apr 15 - Jun 15) for extra ``seasonal`` pairs, on the same locked
+grids. Use a separate output directory:
+    uv run python -m src.data.export_imagery --season pre_monsoon \
+        --boundaries-dir data/manifests/full_boundaries \
+        --out-dir data/raw/full_pre_monsoon
 """
 
 from __future__ import annotations
 
 import argparse
+import copy
 import datetime as dt
 import math
 import os
@@ -33,6 +40,7 @@ from src.gee_auth import initialize_ee
 T = TypeVar("T")
 
 AUX_BANDS = ("dw_label", "ob_presence")
+DEFAULT_SEASON = "post_monsoon"
 WIDEN_STEPS_DAYS = (0, 15, 30)
 DEFAULT_TILE_SIZE_PX = 512
 _NODATA_SENTINEL = -9999.0
@@ -71,6 +79,17 @@ class TileSpec:
 def expected_band_names(cfg: dict[str, Any]) -> list[str]:
     """Return the exact 9-band output order from project config."""
     return list(cfg["imagery"]["sentinel2_bands"]) + list(AUX_BANDS)
+
+
+def config_for_season(cfg: dict[str, Any], season: str) -> dict[str, Any]:
+    """Return a copy of ``cfg`` whose composite window is that of ``season``."""
+    seasons = cfg["imagery"]["seasons"]
+    if season not in seasons:
+        raise ValueError(f"Unknown season {season!r}; expected one of {sorted(seasons)}.")
+    out = copy.deepcopy(cfg)
+    out["imagery"]["composite_start_mmdd"] = str(seasons[season]["start_mmdd"])
+    out["imagery"]["composite_end_mmdd"] = str(seasons[season]["end_mmdd"])
+    return out
 
 
 def compute_date_window(
@@ -249,7 +268,7 @@ def _select_best_window(
     roi_ee: ee.Geometry,
     cfg: dict[str, Any],
 ) -> dict[str, Any]:
-    """Select the narrowest post-monsoon window meeting min_valid_pixel_coverage."""
+    """Select the narrowest composite window meeting min_valid_pixel_coverage."""
     imagery = cfg["imagery"]
     s2_bands = list(imagery["sentinel2_bands"])
     crs = str(imagery["crs"])
@@ -521,9 +540,10 @@ def export_all_imagery(
     overwrite: bool = False,
     config_path: Path = DEFAULT_CONFIG_PATH,
     tile_size_px: int = DEFAULT_TILE_SIZE_PX,
+    season: str = DEFAULT_SEASON,
 ) -> pd.DataFrame:
     """Export aligned multi-year GeoTIFF stacks for every lake in boundaries_dir."""
-    cfg = load_config(config_path)
+    cfg = config_for_season(load_config(config_path), season)
     imagery_cfg = cfg["imagery"]
     target_crs = str(imagery_cfg["crs"])
     scale_m = int(imagery_cfg["scale_m"])
@@ -604,6 +624,11 @@ def export_all_imagery(
                     band_names=band_names,
                     expect_open_buildings=has_ob,
                 )
+                if is_valid and existing_tags.get("season", DEFAULT_SEASON) != season:
+                    raise ValueError(
+                        f"{tif_path} holds {existing_tags.get('season', DEFAULT_SEASON)} imagery; "
+                        f"export {season} to a separate --out-dir."
+                    )
                 if is_valid:
                     prev = prior_summary.get((lake_id, year), {})
                     summary_rows.append(
@@ -708,6 +733,7 @@ def export_all_imagery(
                 "lake_id": lake_id,
                 "split": split,
                 "year": str(year),
+                "season": season,
                 "window_start": str(win["start_iso"]),
                 "window_end": str(win["end_iso"]),
                 "window_widened_days": str(win["widen_days"]),
@@ -782,6 +808,12 @@ def main(argv: list[str] | None = None) -> int:
         help="Years to export (default: imagery.default_years from project_config.yaml).",
     )
     parser.add_argument(
+        "--season",
+        choices=("post_monsoon", "pre_monsoon"),
+        default=DEFAULT_SEASON,
+        help="Composite window from imagery.seasons (default: post_monsoon, Jan 15 - Mar 15).",
+    )
+    parser.add_argument(
         "--overwrite",
         action="store_true",
         help="Re-export and overwrite existing valid GeoTIFFs.",
@@ -807,6 +839,7 @@ def main(argv: list[str] | None = None) -> int:
         overwrite=args.overwrite,
         config_path=args.config,
         tile_size_px=args.tile_size,
+        season=args.season,
     )
     return 0
 

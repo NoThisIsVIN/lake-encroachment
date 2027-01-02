@@ -68,7 +68,7 @@ Every script and pipeline module in this repository **must** enforce these four 
 | ID | Class Name | Short Definition |
 |---|---|---|
 | `0` | `no_change` | Stable open water across `t1`, `t2`, and `t3` |
-| `1` | `seasonal` | Water in `t1` shifting to dry bare lakebed in `t2` and refilling in `t3` |
+| `1` | `seasonal` | Water in `t1` shifting to dry bare lakebed in `t2` and refilling in `t3`, or the reverse: dry bare lakebed in `t1` refilling in `t2` |
 | `2` | `weeds` | Water in `t1` shifting to floating/emergent vegetation (e.g., water hyacinth, high NDVI) with no built structures |
 | `3` | `construction` | Water in `t1` permanently converted to filled land, plots, roads, or buildings persisting across `>= 2` consecutive years |
 

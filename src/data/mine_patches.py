@@ -6,6 +6,12 @@ Usage:
         --boundaries-dir data/manifests/pilot_boundaries \
         --out-dir data/patches/pilot \
         [--stride 64] [--max-per-lake 60]
+
+With summer composites from ``export_imagery --season pre_monsoon``, add seasonal pairs
+(post-monsoon water -> same-year dry bed -> refilled by the next export):
+    uv run python -m src.data.mine_patches --season pre_monsoon \
+        --raw-dir data/raw/full --pre-monsoon-dir data/raw/full_pre_monsoon \
+        --boundaries-dir data/manifests/full_boundaries --out-dir data/patches/full --stride 48
 """
 
 from __future__ import annotations
@@ -20,7 +26,7 @@ import numpy as np
 import pandas as pd
 import rasterio
 from PIL import Image, ImageDraw, ImageFont
-from rasterio.features import rasterize
+from rasterio.features import rasterize, sieve
 from rasterio.transform import Affine, from_origin
 from rasterio.warp import transform as warp_transform
 
@@ -75,6 +81,21 @@ _DW_WATER = 0
 _DW_VEG_CLASSES = (2, 3, 4, 5)  # grass, flooded_vegetation, crops, shrub_and_scrub
 _DW_BUILT = 6
 _DW_BARE = 7
+
+_B11 = 5  # SWIR1 position in the 7-band Sentinel-2 stack
+
+_NDWI_WATER = 0.05
+# Dynamic World smears its water label 1-2 px over embankments (NDWI there is about -0.4), so
+# outside core_lake a DW water pixel also needs this much spectral support.
+_NDWI_DW_SUPPORT = -0.15
+_NDBI_DRY = -0.10
+_SWIR_DRY = 0.12  # B11: flooded scrub is about 0.08, dry lakebed 0.18-0.39 (medians)
+_MIN_CONSTRUCTION_PX = 4
+# A seasonal tag needs a clearly visible dry area: 0.4 ha and 5 % of the lakebed in the patch.
+_MIN_SEASONAL_PX = 40
+_MIN_SEASONAL_CORE_FRAC = 0.05
+# Two seasonal windows of the same year pair sharing this much area are near-identical patches.
+_MAX_SEASONAL_OVERLAP = 0.50
 
 
 def compute_spectral_indices(s2_bands: np.ndarray) -> np.ndarray:
@@ -264,6 +285,74 @@ def load_and_verify_lake_rasters(
     return year_data, meta
 
 
+def open_water_mask(indices: np.ndarray, dw: np.ndarray, lake_mask: np.ndarray) -> np.ndarray:
+    """Open water inside ``core_lake`` or its buffer.
+
+    In the buffer a Dynamic World water label alone is not enough, which keeps label bleed over
+    shoreline houses from being treated as "former water".
+    """
+    ndwi = indices[0]
+    finite = np.isfinite(ndwi)
+    dw_water = np.isfinite(dw) & (np.rint(dw) == _DW_WATER)
+    supported = finite & (ndwi > _NDWI_DW_SUPPORT)
+    spectral = finite & (ndwi > _NDWI_WATER)
+    return (lake_mask > 0) & (spectral | (dw_water & (supported | (lake_mask == 1))))
+
+
+def dry_bed_mask(indices: np.ndarray, swir: np.ndarray | None = None) -> np.ndarray:
+    """Bare dry ground by spectrum: low NDWI, low NDVI, and bright in SWIR (NDBI).
+
+    The SWIR test rejects turbid shallow water, which looks tan and has a low NDWI but still
+    absorbs SWIR. ``swir`` (B11 reflectance) also rejects flooded scrub, which passes the ratio
+    tests but is dark. Dynamic World is not used because it labels cracked dry lakebed as built,
+    crops or shrub.
+    """
+    ndwi, ndvi, ndbi = indices[0], indices[1], indices[2]
+    finite = np.isfinite(ndwi) & np.isfinite(ndvi) & np.isfinite(ndbi)
+    with np.errstate(invalid="ignore"):
+        dry = finite & (ndwi < -0.05) & (ndvi < 0.25) & (ndbi > _NDBI_DRY)
+        return dry if swir is None else dry & (swir > _SWIR_DRY)
+
+
+def _clear_water(indices: np.ndarray) -> np.ndarray:
+    """Water that is not weed-covered: some NDWI support and low NDVI."""
+    with np.errstate(invalid="ignore"):
+        return (indices[0] > _NDWI_DW_SUPPORT) & (indices[1] < 0.25)
+
+
+def _drop_specks(mask: np.ndarray, min_px: int) -> np.ndarray:
+    """Keep only 8-connected clusters of at least ``min_px`` pixels."""
+    if not mask.any():
+        return mask
+    return sieve(mask.astype(np.uint8), size=min_px, connectivity=8).astype(bool) & mask
+
+
+def _grow3x3(mask: np.ndarray, pad_value: bool) -> np.ndarray:
+    """3x3 binary dilation of ``mask`` with a fixed value assumed beyond the patch edge."""
+    p = np.pad(mask, 1, constant_values=pad_value)
+    out = np.zeros_like(mask)
+    for dy in (0, 1, 2):
+        for dx in (0, 1, 2):
+            out |= p[dy : dy + mask.shape[0], dx : dx + mask.shape[1]]
+    return out
+
+
+def entering_clusters(mask: np.ndarray, zone: np.ndarray, min_px: int) -> np.ndarray:
+    """Clusters of ``mask`` inside ``zone`` that reach past the zone's outermost pixel ring.
+
+    The outer ring mixes lake and bank at 10 m, so a cluster confined to it is usually the roof or
+    road next to the lake, not something built in it.
+    """
+    interior = ~_grow3x3(~zone, pad_value=False)
+    inside = _drop_specks(mask & zone, min_px)
+    kept = inside & interior
+    while True:
+        grown = _grow3x3(kept, pad_value=False) & inside
+        if np.array_equal(grown, kept):
+            return kept
+        kept = grown
+
+
 def classify_patch_triplet(
     t1_indices: np.ndarray,
     t2_indices: np.ndarray,
@@ -279,12 +368,20 @@ def classify_patch_triplet(
     t2_year: int,
     t3_year: int,
     ob_max_year: int = 2023,
+    later_water: np.ndarray | None = None,
+    t1_swir: np.ndarray | None = None,
+    t2_swir: np.ndarray | None = None,
 ) -> dict[str, Any]:
     """Compute lake change metrics and assign auto_class + auto_score (0..1).
 
     Enforces rubric priority: construction > weeds > seasonal > no_change,
     respects Open Buildings temporal cutoff (<= ob_max_year), and requires
-    multi-pixel footprints (>= 4 px for construction) to reject noise.
+    multi-pixel footprints (>= 4 connected px for construction) to reject noise.
+
+    Construction only counts change that enters ``core_lake`` or ``t1`` open water, never
+    remodelling in the 100 m urban buffer. Seasonal works in both directions, inside
+    ``core_lake`` only: water -> dry bed that refills in ``t3`` or a later exported year
+    (``later_water``), and dry bed -> water.
     """
     ndwi_t1, ndvi_t1, _ = t1_indices[0], t1_indices[1], t1_indices[2]
     ndwi_t2, ndvi_t2, ndbi_t2 = t2_indices[0], t2_indices[1], t2_indices[2]
@@ -295,18 +392,11 @@ def classify_patch_triplet(
     n_roi = int(roi_mask.sum())
 
     # Water masks in t1, t2, t3 inside lake + shoreline buffer
-    dw1_water = np.isfinite(t1_dw) & (np.rint(t1_dw) == _DW_WATER)
-    ndwi1_water = np.isfinite(ndwi_t1) & (ndwi_t1 > 0.05)
-    water_t1 = roi_mask & (dw1_water | ndwi1_water)
+    water_t1 = open_water_mask(t1_indices, t1_dw, lake_mask)
     n_water_t1 = int(water_t1.sum())
-
-    dw2_water = np.isfinite(t2_dw) & (np.rint(t2_dw) == _DW_WATER)
-    ndwi2_water = np.isfinite(ndwi_t2) & (ndwi_t2 > 0.05)
-    water_t2 = roi_mask & (dw2_water | ndwi2_water)
-
-    dw3_water = np.isfinite(t3_dw) & (np.rint(t3_dw) == _DW_WATER)
-    ndwi3_water = np.isfinite(ndwi_t3) & (ndwi_t3 > 0.05)
-    water_t3 = roi_mask & (dw3_water | ndwi3_water)
+    water_t2 = open_water_mask(t2_indices, t2_dw, lake_mask)
+    water_t3 = open_water_mask(t3_indices, t3_dw, lake_mask)
+    shore_zone = core_mask | water_t1
 
     # 1. NDWI water loss fraction
     ndwi_loss_mask = (
@@ -347,7 +437,7 @@ def classify_patch_triplet(
     ob_gain_persist_mask = ob_gain_mask & ob3_persists
     ob_gain_persist_px = int(ob_gain_persist_mask.sum())
     ob_gain_persist_core_or_water_px = int(
-        (ob_gain_persist_mask & (core_mask | water_t1)).sum()
+        entering_clusters(ob_gain_persist_mask, shore_zone, _MIN_CONSTRUCTION_PX).sum()
     )
     ob_gain_persist_frac = float(ob_gain_persist_px / n_roi) if n_roi > 0 else 0.0
 
@@ -358,18 +448,18 @@ def classify_patch_triplet(
     ndbi3_high = np.isfinite(ndbi_t3) & (ndbi_t3 > -0.05) & (~water_t3)
     t3_built_persist = dw3_built | dw3_bare | ndbi3_high
 
-    dw_built_gain_mask = water_t1 & dw2_built & t3_built_persist
+    dw_built_gain_mask = entering_clusters(
+        water_t1 & dw2_built & t3_built_persist, shore_zone, _MIN_CONSTRUCTION_PX
+    )
     dw_built_gain_px = int(dw_built_gain_mask.sum())
     dw_built_gain_frac = float(dw_built_gain_px / n_water_t1) if n_water_t1 > 0 else 0.0
 
     # Secondary construction cue for recent periods (e.g., filled in t2 -> built in t3,
     # or persistent high-NDBI non-vegetated fill across t2 & t3 when OB is unavailable)
-    fill_to_built_mask = (
-        water_t1
-        & (~water_t2)
-        & np.isfinite(ndwi_t2)
-        & (ndwi_t2 < -0.05)
-        & dw3_built
+    fill_to_built_mask = entering_clusters(
+        water_t1 & (~water_t2) & np.isfinite(ndwi_t2) & (ndwi_t2 < -0.05) & dw3_built,
+        shore_zone,
+        _MIN_CONSTRUCTION_PX,
     )
     fill_to_built_px = int(fill_to_built_mask.sum())
     fill_to_built_frac = float(fill_to_built_px / n_water_t1) if n_water_t1 > 0 else 0.0
@@ -418,34 +508,38 @@ def classify_patch_triplet(
     ndvi_gain_px = int(ndvi_gain_mask.sum())
     ndvi_gain_frac = float(ndvi_gain_px / n_water_t1) if n_water_t1 > 0 else 0.0
 
-    # 5. Seasonal dry/bare in t2 returning to water in t3
-    dw2_bare = np.isfinite(t2_dw) & (np.rint(t2_dw) == _DW_BARE)
-    spec2_bare = (
-        np.isfinite(ndwi_t2)
-        & np.isfinite(ndvi_t2)
-        & (ndwi_t2 < -0.05)
-        & (ndvi_t2 < 0.25)
-    )
-    not_built_t2 = (~dw2_built) & (~ob2_high)
-    seasonal_mask = water_t1 & (dw2_bare | spec2_bare) & not_built_t2 & water_t3
-    seasonal_px = int(seasonal_mask.sum())
-    dw_bare_t2_water_t3_frac = (
-        float(seasonal_px / n_water_t1) if n_water_t1 > 0 else 0.0
-    )
+    # 5. Seasonal drying or refill of the lakebed itself. Water coming back is what proves the
+    # dry state was temporary, so ground that stays dry is never tagged seasonal.
+    refills_later = water_t3 if later_water is None else (water_t3 | later_water)
+    dry_t1, dry_t2 = dry_bed_mask(t1_indices, t1_swir), dry_bed_mask(t2_indices, t2_swir)
+    clear_t1 = water_t1 & _clear_water(t1_indices)
+    clear_t2 = water_t2 & _clear_water(t2_indices)
+    drying_px = int((core_mask & clear_t1 & dry_t2 & (~ob2_high) & refills_later).sum())
+    refill_px = int((core_mask & dry_t1 & (~water_t1) & clear_t2).sum())
+    # A dry bed that mostly turns green is weed growth, not a refill.
+    with np.errstate(invalid="ignore"):
+        regrowth_px = int((core_mask & dry_t1 & (ndvi_t2 > 0.30)).sum())
+    if regrowth_px > refill_px:
+        refill_px = 0
+    n_core = int(core_mask.sum())
+    seasonal_px = max(drying_px, refill_px)
+    # Share of the lakebed in this patch that switched between bare bed and water, in whichever
+    # direction is larger (the CSV column name predates the dry-bed -> water direction).
+    dw_bare_t2_water_t3_frac = float(seasonal_px / n_core) if n_core > 0 else 0.0
 
     # 6. Priority class assignment: construction > weeds > seasonal > no_change
     # Require OB construction gain to actually enter core_lake or t1 water (>= 4 px)
     # so routine building remodeling outside the lake in the 100 m urban buffer does
     # not hijack weeds/seasonal/no_change patches.
-    n_core_or_water = int((core_mask | water_t1).sum())
+    n_core_or_water = int(shore_zone.sum())
     ob_gain_core_frac = (
         float(ob_gain_persist_core_or_water_px / n_core_or_water)
         if n_core_or_water > 0
         else 0.0
     )
-    const_by_ob = ob_t2_valid and (ob_gain_persist_core_or_water_px >= 4)
-    const_by_dw = (dw_built_gain_px >= 4) and (dw_built_gain_frac >= 0.01)
-    const_by_fill_built = (fill_to_built_px >= 4) and (fill_to_built_frac >= 0.015)
+    const_by_ob = ob_t2_valid and (ob_gain_persist_core_or_water_px >= _MIN_CONSTRUCTION_PX)
+    const_by_dw = (dw_built_gain_px >= _MIN_CONSTRUCTION_PX) and (dw_built_gain_frac >= 0.01)
+    const_by_fill_built = (fill_to_built_px >= _MIN_CONSTRUCTION_PX) and (fill_to_built_frac >= 0.015)
     const_by_post_ob_ndbi = (
         (not ob_t2_valid)
         and (persistent_ndbi_px >= 8)
@@ -459,7 +553,13 @@ def classify_patch_triplet(
         (dw_veg_gain_px >= 8 and dw_veg_gain_frac >= 0.05)
         or (ndvi_gain_px >= 8 and ndvi_gain_frac >= 0.05)
     )
-    is_seasonal = (seasonal_px >= 8) and (dw_bare_t2_water_t3_frac >= 0.05)
+    is_seasonal = (
+        seasonal_px >= _MIN_SEASONAL_PX and dw_bare_t2_water_t3_frac >= _MIN_SEASONAL_CORE_FRAC
+    )
+    # When t1 is mostly dry, a few weedy pixels are already 5 % of the little water left. Weeds
+    # outrank a clear seasonal change only if they cover the same minimum visible area.
+    if is_seasonal and max(dw_veg_gain_px, ndvi_gain_px) < _MIN_SEASONAL_PX:
+        is_weeds = False
 
     if is_construction:
         auto_class = "construction"
@@ -623,6 +723,7 @@ def render_preview_png(
 
     lo, hi = _compute_rgb_bounds([t1_s2, t2_s2, t3_s2])
     core_mask = lake_mask == 1
+    t2_label = str(meta.get("_t2_label") or meta["t2_year"])
 
     p1 = _upscale_nearest(_s2_to_rgb_uint8(t1_s2, lo, hi), scale)
     p1 = _overlay_core_outline(p1, core_mask, scale, color=(0, 240, 255))
@@ -658,7 +759,7 @@ def render_preview_png(
     draw.rectangle([(0, 0), (total_w, header_h)], fill=(15, 23, 42))
     header_text = (
         f"{meta['lake_name']} ({meta['split']})  |  "
-        f"{meta['t1_year']} -> {meta['t2_year']} (check {meta['t3_year']})  |  "
+        f"{meta['t1_year']} -> {t2_label} (check {meta['t3_year']})  |  "
         f"auto: {str(meta['auto_class']).upper()} ({meta['auto_score']:.2f})  |  "
         f"core: {meta['lake_overlap_frac'] * 100:.0f}%"
     )
@@ -666,8 +767,8 @@ def render_preview_png(
 
     panels = [
         (p1, f"t1: {meta['t1_year']} RGB (cyan=core)"),
-        (p2, f"t2: {meta['t2_year']} RGB"),
-        (p3, f"NDWI Diff ({meta['t2_year']}-{meta['t1_year']}): Red- / Blue+"),
+        (p2, f"t2: {t2_label} RGB"),
+        (p3, f"NDWI Diff ({t2_label}-{meta['t1_year']}): Red- / Blue+"),
         (p4, f"t3: {meta['t3_year']} RGB (red=OB/Built)"),
     ]
 
@@ -705,6 +806,31 @@ def _format_output_path(path: Path, base_dir: Path = REPO_ROOT) -> str:
         return resolved.relative_to(base_dir.resolve()).as_posix()
     except ValueError:
         return resolved.as_posix()
+
+
+def _drop_near_duplicate_seasonal(
+    records: list[dict[str, Any]], patch_size: int
+) -> list[dict[str, Any]]:
+    """Drop seasonal windows that mostly repeat a stronger seasonal window of the same year pair.
+
+    The slicer appends one extra window at the far edge, which can sit a few pixels from its
+    neighbour. Other classes keep those windows so existing pair_ids stay stable.
+    """
+    kept: list[dict[str, Any]] = []
+    dropped: set[str] = set()
+    seasonal = [r for r in records if r["auto_class"] == "seasonal"]
+    for rec in sorted(seasonal, key=lambda r: (-r["auto_score"], r["pair_id"])):
+        for other in kept:
+            if (rec["t1_year"], rec["_t2_label"]) != (other["t1_year"], other["_t2_label"]):
+                continue
+            dy = max(0, patch_size - abs(rec["row_px"] - other["row_px"]))
+            dx = max(0, patch_size - abs(rec["col_px"] - other["col_px"]))
+            if dy * dx >= _MAX_SEASONAL_OVERLAP * patch_size**2:
+                dropped.add(rec["pair_id"])
+                break
+        else:
+            kept.append(rec)
+    return [r for r in records if r["pair_id"] not in dropped]
 
 
 def _select_capped_candidates(
@@ -758,8 +884,14 @@ def mine_patches(
     min_lake_overlap: float = 0.05,
     years: list[int] | None = None,
     config_path: Path = DEFAULT_CONFIG_PATH,
+    pre_monsoon_dir: Path | None = None,
 ) -> pd.DataFrame:
-    """Slice aligned 64x64 patch pairs, auto-mine 4 classes, and write arrays/previews/CSV."""
+    """Slice aligned 64x64 patch pairs, auto-mine 4 classes, and write arrays/previews/CSV.
+
+    ``pre_monsoon_dir`` adds seasonal-only pairs from summer composites: ``t1`` is the post-monsoon
+    image, ``t2`` the pre-monsoon image of the same year (so ``t1_year == t2_year`` and the
+    ``pair_id`` reads ``<lake>_<year>_<year>pre_<t3>_...``), ``t3`` the next post-monsoon export.
+    """
     cfg = load_config(config_path)
     expected_crs = str(cfg["imagery"]["crs"])
     patch_size = int(cfg["patches"]["size_px"])
@@ -854,6 +986,8 @@ def mine_patches(
         col_starts = compute_slice_starts(width, patch_size, stride_px)
 
         lake_candidates: list[dict[str, Any]] = []
+        # (t1_year, t2_year, t3_year, t2 stack, t2 label, pair_id tag, seasonal pairs only)
+        pairs: list[tuple[int, int, int, dict[str, np.ndarray], str, str, bool]] = []
 
         for t1_yr, t2_yr, t3_yr in triplets:
             if not (t1_yr in year_data and t2_yr in year_data and t3_yr in year_data):
@@ -863,9 +997,35 @@ def mine_patches(
                 )
                 continue
 
+            tag = f"{t1_yr}_{t2_yr}_{t3_yr}"
+            pairs.append((t1_yr, t2_yr, t3_yr, year_data[t2_yr], str(t2_yr), tag, False))
+
+        if pre_monsoon_dir is not None:
+            pre_data, _ = load_and_verify_lake_rasters(
+                lake_dir=pre_monsoon_dir / lake_id,
+                years=target_years,
+                expected_crs=expected_crs,
+                expected_grid=grid_row.to_dict(),
+            )
+            if not pre_data:
+                print(f"[WARN] No pre-monsoon GeoTIFFs for {lake_id} in {pre_monsoon_dir}.")
+            for yr, stack in pre_data.items():
+                following = [y for y in year_data if y > yr]
+                # Without a later post-monsoon image there is no proof that the bed refilled.
+                if yr in year_data and following:
+                    t3_yr = min(following)
+                    tag = f"{yr}_{yr}pre_{t3_yr}"
+                    pairs.append((yr, yr, t3_yr, stack, f"{yr} pre-monsoon", tag, True))
+
+        for t1_yr, t2_yr, t3_yr, d2, t2_label, pair_tag, seasonal_only in pairs:
             d1 = year_data[t1_yr]
-            d2 = year_data[t2_yr]
             d3 = year_data[t3_yr]
+            later_years = [y for y in year_data if y > t3_yr]
+            later_water_full = np.zeros((height, width), dtype=bool)
+            for y in later_years:
+                later_water_full |= open_water_mask(
+                    year_data[y]["indices"], year_data[y]["dw"], lake_mask_full
+                )
 
             for r0 in row_starts:
                 r1 = r0 + patch_size
@@ -901,7 +1061,12 @@ def mine_patches(
                         t2_year=t2_yr,
                         t3_year=t3_yr,
                         ob_max_year=ob_max_year,
+                        later_water=later_water_full[r0:r1, c0:c1],
+                        t1_swir=d1["s2"][_B11, r0:r1, c0:c1],
+                        t2_swir=d2["s2"][_B11, r0:r1, c0:c1],
                     )
+                    if seasonal_only and result["auto_class"] != "seasonal":
+                        continue
 
                     center_x, center_y = transform @ (
                         c0 + patch_size / 2.0,
@@ -913,9 +1078,7 @@ def mine_patches(
                     center_lon = float(lons[0])
                     center_lat = float(lats[0])
 
-                    pair_id = (
-                        f"{lake_id}_{t1_yr}_{t2_yr}_{t3_yr}_r{r0:04d}_c{c0:04d}"
-                    )
+                    pair_id = f"{lake_id}_{pair_tag}_r{r0:04d}_c{c0:04d}"
                     array_file = arrays_dir / f"{pair_id}.npz"
                     preview_file = previews_dir / f"{pair_id}.png"
                     google_earth_url = (
@@ -950,6 +1113,8 @@ def mine_patches(
                             "preview_path": _format_output_path(preview_file),
                             "google_earth_url": google_earth_url,
                             # Internal payload for writing selected files
+                            "_t2_stack": d2,
+                            "_t2_label": t2_label,
                             "_array_file": array_file,
                             "_preview_file": preview_file,
                             "_r0": r0,
@@ -961,6 +1126,7 @@ def mine_patches(
                         }
                     )
 
+        lake_candidates = _drop_near_duplicate_seasonal(lake_candidates, patch_size)
         if max_per_lake is not None and max_per_lake > 0:
             lake_candidates = _select_capped_candidates(lake_candidates, max_per_lake)
 
@@ -968,7 +1134,7 @@ def mine_patches(
         for rec in lake_candidates:
             r0, r1, c0, c1 = rec["_r0"], rec["_r1"], rec["_c0"], rec["_c1"]
             d1 = year_data[rec["t1_year"]]
-            d2 = year_data[rec["t2_year"]]
+            d2 = rec["_t2_stack"]
             d3 = year_data[rec["t3_year"]]
 
             t1_s2 = d1["s2"][:, r0:r1, c0:c1].astype(np.float32, copy=False)
@@ -1086,6 +1252,18 @@ def main(argv: list[str] | None = None) -> int:
         help="Minimum fraction of patch pixels inside core_lake (default: 0.05).",
     )
     parser.add_argument(
+        "--season",
+        choices=("post_monsoon", "pre_monsoon"),
+        default="post_monsoon",
+        help="pre_monsoon also mines seasonal pairs from summer composites (default: post_monsoon).",
+    )
+    parser.add_argument(
+        "--pre-monsoon-dir",
+        type=Path,
+        default=None,
+        help="Summer GeoTIFFs for --season pre_monsoon (default: <raw-dir>_pre_monsoon).",
+    )
+    parser.add_argument(
         "--years",
         type=int,
         nargs="+",
@@ -1099,6 +1277,18 @@ def main(argv: list[str] | None = None) -> int:
         help="Path to project_config.yaml.",
     )
     args = parser.parse_args(argv)
+    pre_monsoon_dir: Path | None = None
+    if args.season == "pre_monsoon":
+        pre_monsoon_dir = args.pre_monsoon_dir or args.raw_dir.with_name(
+            f"{args.raw_dir.name}_pre_monsoon"
+        )
+        if not pre_monsoon_dir.is_dir():
+            parser.error(
+                f"{pre_monsoon_dir} not found; export it first with "
+                "`python -m src.data.export_imagery --season pre_monsoon`."
+            )
+    elif args.pre_monsoon_dir is not None:
+        parser.error("--pre-monsoon-dir requires --season pre_monsoon")
     mine_patches(
         raw_dir=args.raw_dir,
         boundaries_dir=args.boundaries_dir,
@@ -1108,6 +1298,7 @@ def main(argv: list[str] | None = None) -> int:
         min_lake_overlap=args.min_lake_overlap,
         years=args.years,
         config_path=args.config,
+        pre_monsoon_dir=pre_monsoon_dir,
     )
     return 0
 
