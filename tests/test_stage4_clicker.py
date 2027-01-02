@@ -1043,6 +1043,7 @@ def test_apptest_highres_view_modes_overlays_false_color_and_fallback(
     fake_hr_png = _make_png_bytes((360, 140), (20, 80, 130))
     fake_fc_png = _make_png_bytes((360, 140), (190, 35, 50))
     hr_calls: list[tuple[str, str, bool, bool]] = []
+    layer_calls: list[tuple[str, ...]] = []
     prefetch_calls: list[tuple[str, bool]] = []
 
     def _fake_render_highres(
@@ -1052,8 +1053,10 @@ def test_apptest_highres_view_modes_overlays_false_color_and_fallback(
         view_mode: str = "tight",
         show_overlays: bool = True,
         high_detail: bool = False,
+        reference_layers: tuple[str, ...] = (),
         **_: Any,
     ) -> tuple[bytes, dict[str, Any]]:
+        layer_calls.append(tuple(reference_layers))
         hr_calls.append(
             (str(candidate_row["pair_id"]), view_mode, bool(show_overlays), bool(high_detail))
         )
@@ -1136,10 +1139,20 @@ def test_apptest_highres_view_modes_overlays_false_color_and_fallback(
         assert not at.exception
         assert len(hr_calls) == count_before_cache_hit
 
+        # Boundary comparison: refined core only by default, each reference layer in one click
+        assert set(layer_calls) == {()}
+        at.checkbox(key="highres_show_osm").check().run()
+        assert not at.exception
+        assert layer_calls[-1] == ("osm_lake",)
+        at.checkbox(key="highres_show_jrc").check().run()
+        assert not at.exception
+        assert layer_calls[-1] == ("osm_lake", "jrc_historical")
+
         # Toggle overlays off -> new cache entry with show_overlays=False
         at.checkbox(key="highres_show_overlays").uncheck().run()
         assert not at.exception
         assert hr_calls[-1][1:] == ("tight", False, False)
+        assert layer_calls[-1] == ()
 
         # Toggle High-Res Wayback off -> offline caption shown
         at.checkbox(key="highres_enabled").uncheck().run()

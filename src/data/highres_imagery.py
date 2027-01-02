@@ -2,7 +2,8 @@
 
 Provides:
 - Exact EPSG:32644 -> EPSG:3857 Web Mercator projection of locked lake boundaries
-  (core_lake, buffered_roi) and 640 m x 640 m patch boxes.
+  (core_lake, buffered_roi, optional osm_lake / jrc_historical references) and 640 m x 640 m
+  patch boxes.
 - Local atomic disk tile cache under ``cache/wayback_tiles/`` (gitignored) with
   parallel tile fetching and graceful offline / failed-tile fallbacks.
 - Three inspection view modes: ``"tight"`` (+150 m, z17), ``"context"`` (+350 m, z16),
@@ -31,6 +32,7 @@ from typing import Any, Mapping, Sequence
 import geopandas as gpd
 import numpy as np
 import pandas as pd
+import pyogrio
 import requests
 from requests.adapters import HTTPAdapter
 import shapely
@@ -42,6 +44,8 @@ from shapely.geometry.base import BaseGeometry
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_WAYBACK_CACHE_DIR = Path("cache/wayback_tiles")
 VALID_VIEW_MODES: tuple[str, ...] = ("tight", "context", "overview")
+# Optional GeoPackage layers that can be drawn next to the refined core_lake for comparison.
+REFERENCE_LAYERS: tuple[str, ...] = ("osm_lake", "jrc_historical")
 
 DEFAULT_UTM_CRS = "EPSG:32644"
 WEB_MERCATOR_CRS = "EPSG:3857"
@@ -136,6 +140,14 @@ _COLOR_CORE_LAKE = (0, 229, 255)       # Cyan solid, width 2
 _WIDTH_CORE_LAKE = 2
 _COLOR_PATCH_BOX = (250, 204, 21)      # Yellow dashed, width 3
 _WIDTH_PATCH_BOX = 3
+_REFERENCE_STYLES: dict[str, tuple[str, tuple[int, int, int], bool]] = {
+    # layer -> (legend label, color, dashed)
+    "osm_lake": ("osm_lake (smooth OSM)", (244, 114, 182), False),        # Pink solid
+    "jrc_historical": ("jrc_historical (30 m)", (192, 132, 252), True),  # Purple dashed
+}
+
+
+_LEGEND_ROW_H = 22
 
 
 def _load_font(size: int) -> ImageFont.ImageFont | ImageFont.FreeTypeFont:
@@ -245,6 +257,38 @@ def load_lake_geometries(
         raise KeyError(f"Lake '{lid}' not found in locked grid CSV {csv_path}")
 
     return core_by_id[lid], buf_by_id[lid], dict(grid_by_id[lid])
+
+
+@functools.lru_cache(maxsize=16)
+def _load_reference_bundle(
+    gpkg_path_str: str, gpkg_mtime_ns: int
+) -> dict[str, dict[str, BaseGeometry]]:
+    """Read and cache the optional comparison layers of a GeoPackage, keyed by path + mtime."""
+    _ = gpkg_mtime_ns  # cache-invalidation key
+    present = {str(name) for name, _geom_type in pyogrio.list_layers(gpkg_path_str)}
+    bundle: dict[str, dict[str, BaseGeometry]] = {}
+    for layer in REFERENCE_LAYERS:
+        if layer not in present:
+            continue
+        gdf = gpd.read_file(gpkg_path_str, layer=layer)
+        if gdf.crs is not None and gdf.crs.to_string() != DEFAULT_UTM_CRS:
+            gdf = gdf.to_crs(DEFAULT_UTM_CRS)
+        bundle[layer] = {str(lid): geom for lid, geom in zip(gdf["lake_id"], gdf.geometry)}
+    return bundle
+
+
+def load_reference_geometries(
+    boundaries_dir: str | Path, lake_id: str
+) -> dict[str, BaseGeometry]:
+    """Return the comparison boundaries available for ``lake_id`` (``osm_lake``, ``jrc_historical``).
+
+    Layers missing from older GeoPackages are left out rather than raising.
+    """
+    gpkg_path = (Path(boundaries_dir) / "lakes_boundaries.gpkg").resolve()
+    if not gpkg_path.is_file():
+        return {}
+    bundle = _load_reference_bundle(str(gpkg_path), gpkg_path.stat().st_mtime_ns)
+    return {layer: by_id[str(lake_id)] for layer, by_id in bundle.items() if str(lake_id) in by_id}
 
 
 def compute_patch_utm_box(
@@ -730,8 +774,9 @@ def _render_mosaic_panel(
     tile_lookup: Mapping[tuple[str, int, int, int], Image.Image],
     core_merc: BaseGeometry,
     buf_merc: BaseGeometry,
-    patch_merc: BaseGeometry,
+    patch_merc: BaseGeometry | None,
     show_overlays: bool,
+    reference_merc: Mapping[str, BaseGeometry] | None = None,
 ) -> Image.Image:
     """Stitch cached/fetched tiles, crop to ``merc_bounds``, resize, and draw vector overlays."""
     tx_min, ty_min, tx_max, ty_max, gx0, gy0, gx1, gy1 = _merc_bounds_tile_window(
@@ -777,7 +822,7 @@ def _render_mosaic_panel(
         core_rings = geom_to_px_rings(core_merc, zoom, crop_gx0, crop_gy0, scale_x, scale_y)
         patch_rings = geom_to_px_rings(patch_merc, zoom, crop_gx0, crop_gy0, scale_x, scale_y)
 
-        # Z-order: 100 m buffer (bottom) -> core_lake -> 640x640 m patch box (top)
+        # Z-order: 100 m buffer (bottom) -> references -> core_lake -> 640x640 m patch box (top)
         _draw_geometry_overlay(
             draw,
             buf_rings,
@@ -787,6 +832,17 @@ def _render_mosaic_panel(
             dash_len=9.0,
             gap_len=5.0,
         )
+        for layer, geom in (reference_merc or {}).items():
+            _, color, dashed = _REFERENCE_STYLES[layer]
+            _draw_geometry_overlay(
+                draw,
+                geom_to_px_rings(geom, zoom, crop_gx0, crop_gy0, scale_x, scale_y),
+                color=color,
+                width=2,
+                dashed=dashed,
+                dash_len=6.0,
+                gap_len=4.0,
+            )
         _draw_geometry_overlay(
             draw,
             core_rings,
@@ -814,12 +870,14 @@ def _draw_legend_bar(
     footer_h: int,
     show_overlays: bool,
     zoom: int,
+    reference_layers: Sequence[str] = (),
 ) -> None:
     """Draw the crisp bottom legend bar with line swatches matching rendered overlays."""
     draw.rectangle([(0, y_top), (total_w, y_top + footer_h)], fill=_BG_BAR)
     font = _load_font(12)
-    cy = y_top + footer_h // 2
-    ty = y_top + (footer_h - 14) // 2
+    row_h = footer_h - (_LEGEND_ROW_H if show_overlays and reference_layers else 0)
+    cy = y_top + row_h // 2
+    ty = y_top + (row_h - 14) // 2
 
     if not show_overlays:
         draw.text(
@@ -834,7 +892,7 @@ def _draw_legend_bar(
     # Cyan solid swatch
     draw.line([(x, cy), (x + 24, cy)], fill=_COLOR_CORE_LAKE, width=2)
     x += 30
-    lbl1 = "core_lake (OSM+JRC)"
+    lbl1 = "core_lake (refined 10 m)"
     draw.text((x, ty), lbl1, fill=_TEXT_SECONDARY, font=font)
     x += int(draw.textlength(lbl1, font=font)) + 20
 
@@ -855,6 +913,19 @@ def _draw_legend_bar(
     lbl3 = f"640x640 m patch box   |   Esri Wayback (z{zoom})"
     draw.text((x, ty), lbl3, fill=_TEXT_SECONDARY, font=font)
 
+    # Comparison layers go on a second row so the bar also fits the narrow overview panel.
+    x = 14
+    ty += _LEGEND_ROW_H
+    cy += _LEGEND_ROW_H
+    for layer in reference_layers:
+        label, color, dashed = _REFERENCE_STYLES[layer]
+        _draw_geometry_overlay(
+            draw, [[(x, cy), (x + 24, cy)]], color=color, width=2, dashed=dashed, dash_len=6.0, gap_len=4.0
+        )
+        x += 30
+        draw.text((x, ty), label, fill=_TEXT_SECONDARY, font=font)
+        x += int(draw.textlength(label, font=font)) + 20
+
 
 def render_highres_strip(
     candidate_row: Mapping[str, Any],
@@ -863,6 +934,8 @@ def render_highres_strip(
     view_mode: str = "tight",
     show_overlays: bool = True,
     high_detail: bool = False,
+    reference_layers: Sequence[str] = (),
+    show_patch_box: bool = True,
     cache_dir: str | Path = DEFAULT_WAYBACK_CACHE_DIR,
     timeout_s: float = 12.0,
 ) -> tuple[bytes, dict[str, Any]]:
@@ -872,7 +945,14 @@ def render_highres_strip(
     - ``"tight"``: 3 panels (t1 | t2 | t3), z16 default (z17 if ``high_detail``), patch + 150 m.
     - ``"context"``: 3 panels (t1 | t2 | t3), z15 default (z16 if ``high_detail``), patch + 350 m.
     - ``"overview"``: 1 whole-lake panel (t3), buffered_roi + 150 m, auto z16/z15/z14, 760 px wide.
+
+    The cyan outline is always the refined 10 m ``core_lake``. ``reference_layers`` adds
+    ``osm_lake`` and/or ``jrc_historical`` for comparison; layers absent from the GeoPackage are
+    skipped.
     """
+    unknown = set(reference_layers) - set(REFERENCE_LAYERS)
+    if unknown:
+        raise ValueError(f"Unknown reference_layers {sorted(unknown)}; expected {REFERENCE_LAYERS}.")
     if view_mode not in VALID_VIEW_MODES:
         raise ValueError(
             f"Invalid view_mode {view_mode!r}; expected one of {VALID_VIEW_MODES}."
@@ -895,7 +975,15 @@ def render_highres_strip(
     # Project lake & patch geometries accurately to EPSG:3857
     core_merc = utm_to_mercator_geom(core_utm, src_crs=src_crs, segmentize_m=50.0)
     buf_merc = utm_to_mercator_geom(buf_utm, src_crs=src_crs, segmentize_m=50.0)
-    patch_merc = utm_to_mercator_geom(patch_utm, src_crs=src_crs, segmentize_m=64.0)
+    patch_merc = (
+        utm_to_mercator_geom(patch_utm, src_crs=src_crs, segmentize_m=64.0) if show_patch_box else None
+    )
+    available = load_reference_geometries(boundaries_dir, lake_id) if reference_layers else {}
+    reference_merc = {
+        layer: utm_to_mercator_geom(available[layer], src_crs=src_crs, segmentize_m=50.0)
+        for layer in REFERENCE_LAYERS
+        if layer in reference_layers and layer in available
+    }
 
     if view_mode == "tight":
         years = [t1_year, t2_year, t3_year]
@@ -990,6 +1078,7 @@ def render_highres_strip(
             buf_merc=buf_merc,
             patch_merc=patch_merc,
             show_overlays=show_overlays,
+            reference_merc=reference_merc,
         )
         panel_title = f"{role}: {yr}  |  Wayback {rel['date']}"
         rendered_panels.append((panel_img, panel_title))
@@ -997,7 +1086,7 @@ def render_highres_strip(
     pad = 12
     header_h = 36
     label_h = 24
-    footer_h = 30
+    footer_h = 30 + (_LEGEND_ROW_H if show_overlays and reference_merc else 0)
     n_panels = len(rendered_panels)
     panel_h = max(p.height for p, _ in rendered_panels)
 
@@ -1038,6 +1127,7 @@ def render_highres_strip(
         footer_h=footer_h,
         show_overlays=show_overlays,
         zoom=zoom,
+        reference_layers=tuple(reference_merc),
     )
 
     buf = io.BytesIO()
@@ -1055,6 +1145,7 @@ def render_highres_strip(
         "tiles_fetched": tiles_fetched,
         "failed_tiles": failed_tiles,
         "show_overlays": bool(show_overlays),
+        "reference_layers": list(reference_merc),
     }
     return png_bytes, meta
 

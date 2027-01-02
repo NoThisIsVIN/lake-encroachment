@@ -730,6 +730,8 @@ def main() -> None:
         view_mode: str,
         show_overlays: bool,
         high_detail: bool,
+        reference_layers: tuple[str, ...],
+        boundaries_mtime_ns: int,
         _candidate_row: dict[str, Any],
     ) -> tuple[bytes, dict[str, Any]]:
         from src.data import highres_imagery
@@ -740,6 +742,7 @@ def main() -> None:
             view_mode=view_mode,
             show_overlays=show_overlays,
             high_detail=high_detail,
+            reference_layers=reference_layers,
         )
 
     @st.cache_data(show_spinner=False, max_entries=128)
@@ -1063,6 +1066,29 @@ def main() -> None:
             key="highres_enabled",
         )
 
+    # One-click boundary comparison. Cyan is always the refined 10 m core_lake.
+    ref_col_osm, ref_col_jrc = st.columns(2)
+    with ref_col_osm:
+        show_osm = st.checkbox(
+            "Compare: smooth OSM shoreline (pink)",
+            value=False,
+            key="highres_show_osm",
+            disabled=not show_overlays,
+        )
+    with ref_col_jrc:
+        show_jrc = st.checkbox(
+            "Compare: historical 30 m JRC extent (purple)",
+            value=False,
+            key="highres_show_jrc",
+            disabled=not show_overlays,
+            help="Blocky 30 m Landsat reference only. It is no longer part of the lake boundary.",
+        )
+    reference_layers = tuple(
+        layer
+        for layer, enabled in (("osm_lake", show_osm), ("jrc_historical", show_jrc))
+        if enabled and show_overlays
+    )
+
     if enable_highres:
         try:
             from src.data import highres_imagery
@@ -1074,12 +1100,15 @@ def main() -> None:
                     "Continuing with Sentinel-2 preview below."
                 )
             else:
+                gpkg_path = boundaries_dir / "lakes_boundaries.gpkg"
                 highres_png, highres_meta = _cached_render_highres_strip(
                     pair_id,
                     str(boundaries_dir),
                     view_mode,
                     show_overlays,
                     ultra_hd,
+                    reference_layers,
+                    gpkg_path.stat().st_mtime_ns if gpkg_path.is_file() else 0,
                     row_dict,
                 )
                 st.image(
@@ -1096,6 +1125,13 @@ def main() -> None:
                     if isinstance(highres_meta, Mapping)
                     else 0
                 )
+                missing_layers = [
+                    layer
+                    for layer in reference_layers
+                    if layer not in highres_meta.get("reference_layers", reference_layers)
+                ]
+                if missing_layers:
+                    st.caption(f"Not available for this run: `{', '.join(missing_layers)}`.")
                 if failed_tiles > 0:
                     total_tiles = highres_meta.get("tiles_total", failed_tiles)
                     st.warning(

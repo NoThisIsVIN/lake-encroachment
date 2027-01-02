@@ -1,7 +1,7 @@
 # Project Progress & Agent Sync Guide — Agentic Lake Encroachment Detection
 
 > **Purpose:** Single up-to-date handoff file so any coding agent or teammate can pick up cleanly from the exact current state of this repository without re-reading old chat history.  
-> **Last Updated:** 2026-12-30  
+> **Last Updated:** 2027-01-02  
 > **Course:** 21CSP302L Minor Project (VI Semester)
 
 ---
@@ -81,10 +81,12 @@ Every coding agent working in this repository **must** follow these rules (mirro
 | `src/gee_auth.py` | Reusable Earth Engine initializer via `gcloud` ADC | `uv run src/gee_auth.py` |
 | `src/data/config.py` | Config loader enforcing guardrails + `haversine_km()` helper | Imported by pipeline |
 | `src/data/discover_lakes.py` | Reproducible OSMnx + JRC GSW + OB + DW discovery & disjointness checker | `uv run python -m src.data.discover_lakes` |
-| `src/data/build_boundaries.py` | Builds `OSM + JRC GSW` core lake polygons, 100 m buffer, locked 10 m UTM grid, OpenStreetMap Folium map (with Overpass mirror failover & JRC retry) | `uv run python -m src.data.build_boundaries --manifest data/manifests/full_lakes.csv --out-dir data/manifests/full_boundaries` |
+| `src/data/build_boundaries.py` | Fetches OSM + JRC polygons, locks the 10 m UTM grid, writes the 4-layer GeoPackage, grid CSV and Folium map. `--refine-only` rebuilds `core_lake` from local GeoTIFFs with no Earth Engine or network access and never changes a locked grid | `uv run python -m src.data.build_boundaries --refine-only --manifest data/manifests/full_lakes.csv --raw-dir data/raw/full --out-dir data/manifests/full_boundaries` |
+| `src/data/refine_boundaries.py` | Pure 10 m refinement: NDWI + Dynamic World water consensus (2+ of 4 years), cut of always-built ground, Douglas-Peucker + Chaikin smoothing | Imported by `build_boundaries.py` |
+| `src/data/audit_boundaries.py` | Renders per-lake audit images (4-year Sentinel-2 + Wayback overview) and before/after metrics into gitignored `cache/boundary_audit/` | `uv run python -m src.data.audit_boundaries --boundaries-dir data/manifests/full_boundaries --raw-dir data/raw/full` |
 | `src/data/export_imagery.py` | Exports 60-day post-monsoon (`Jan 15–Mar 15`) Cloud Score+ median composites + DW + OB via tiled `ee.data.computePixels` locked to `EPSG:32644` 10 m; auto-widens `±0/±15/±30d` if valid pixels `< 80%`; resumable skip-existing | `uv run python -m src.data.export_imagery --boundaries-dir data/manifests/full_boundaries --out-dir data/raw/full` |
 | `src/data/mine_patches.py` | Verifies 4-year pixel alignment, rasterizes `lake_mask`, computes NDWI/NDVI/NDBI, slices `64×64` patches, auto-mines 4-class candidates on `(2019,2021,2023)` & `(2021,2023,2025)`, writes `.npz` + 4-panel Pillow PNGs + Google Earth URLs + `candidates.csv` | `uv run python -m src.data.mine_patches --raw-dir data/raw/full --boundaries-dir data/manifests/full_boundaries --out-dir data/patches/full --stride 48` |
-| `src/data/highres_imagery.py` | Official Esri World Imagery Wayback sub-meter tile renderer (`tight`, `context`, `overview` modes with exact `EPSG:3857` `core_lake`/`buffered_roi`/patch overlays, local disk cache in `cache/wayback_tiles/`, offline release fallback) + optional Sentinel-2 False-Color NIR (`B8-B4-B3`) strip renderer | Imported by `app/verify_patches.py` |
+| `src/data/highres_imagery.py` | Official Esri World Imagery Wayback sub-meter tile renderer (`tight`, `context`, `overview` modes with exact `EPSG:3857` `core_lake`/`buffered_roi`/patch overlays and optional `osm_lake`/`jrc_historical` comparison layers, local disk cache in `cache/wayback_tiles/`, offline release fallback) + optional Sentinel-2 False-Color NIR (`B8-B4-B3`) strip renderer | Imported by `app/verify_patches.py` |
 | `app/verify_patches.py` | Streamlit human verification clicker: High-Res Esri World Imagery Wayback (`tight`/`context`/`overview`) stacked above Sentinel-2 4-panel preview (+ optional False-Color NIR), 6 structured boundary/quality flags (`quality_flags`) + `Flag & Discard`, 12-column atomic per-annotator CSV save (legacy 11-column compatible), sidebar flagged-issues breakdown & filter, strict blind test-set isolation, rubric expander, direct Google Earth link | `uv run streamlit run app/verify_patches.py` |
 | `src/data/compute_kappa.py` | Exact unweighted Cohen's Kappa evaluator across `no_change/seasonal/weeds/construction`, confusion matrix, per-lake agreement, backwards-compatible 11/12-column CSV loading, `quality_flags_a`/`quality_flags_b` in `disagreements.csv`, `flag_summary` & Quality & Boundary Flags Summary table, `>= 0.80` check | `uv run python -m src.data.compute_kappa --annotator-a data/labels/full_annotator_a.csv --annotator-b data/labels/full_annotator_b.csv --split test --out-disagreements data/labels/test_disagreements.csv` |
 | `src/data/export_flagged_issues.py` | CLI issue auditor scanning annotator label CSVs (`quality_flags`, tolerating legacy 11-column CSVs) to export `flagged_patches.csv` and severity-ranked per-lake `flagged_lakes_summary.csv` with `recommended_action` | `uv run python -m src.data.export_flagged_issues --labels-dir data/labels --run full --out-dir data/labels/issue_reports` |
@@ -92,6 +94,7 @@ Every coding agent working in this repository **must** follow these rules (mirro
 ### Test Suite Coverage
 Run full suite: `uv run --extra dev python -m pytest tests/ -v`
 - `tests/test_stage1_boundaries.py` — guardrails, Kolleru/200 km rejections, boundaries & grid lock
+- `tests/test_refine_boundaries.py` — refinement rules on synthetic rasters, plus smoothness, area, validity, alignment, layers and zero leakage on the committed 28-lake artifacts
 - `tests/test_stage2_export.py` — window widening, 512 px tiling, pilot GeoTIFF alignment/bands/OB cutoff
 - `tests/test_stage3_mining.py` — 4-class rules + priority, mismatch rejection, `.npz`/`.png`/CSV checks
 - `tests/test_highres_imagery.py` — patch UTM box math, Web Mercator projection, offline fallback & mocked tile rendering (`tight`/`context`/`overview`, failed-tile fallback), False-Color NIR strip, live Wayback cache check
@@ -107,7 +110,13 @@ Run full suite: `uv run --extra dev python -m pytest tests/ -v`
 - `data/manifests/pilot_lakes.csv` — 3 lakes (`2` Chennai `train`, `1` Guntur `test`)
 - `data/manifests/pilot_boundaries/` — `lakes_boundaries.gpkg`, `lakes_locked_grid.csv`, `lakes_map.html`, `pilot_lakes_map.html`
 - `data/manifests/full_lakes.csv` — **28 lakes** (`23` Chennai `train`, `5` Guntur-belt `test`; pairwise-disjoint; zero Kolleru)
-- `data/manifests/full_boundaries/` — `lakes_boundaries.gpkg` (`osm_lake`, `core_lake`, `buffered_roi` in `EPSG:32644`, core area `11.90–312.86 ha`, median `58.00 ha`), `lakes_locked_grid.csv` (max grid `294×313 px`), `lakes_map.html` (`OpenStreetMap` tiles)
+- `data/manifests/full_boundaries/` — `lakes_boundaries.gpkg` (`EPSG:32644`), `lakes_locked_grid.csv` (grids unchanged, max `294×313 px`), `lakes_map.html`, `boundary_audit.csv` (28-lake before/after audit). Layers:
+  - `osm_lake`: smooth OpenStreetMap shoreline
+  - `core_lake`: refined 10 m lakebed, `9.71–302.08 ha`, median `45.83 ha`
+  - `jrc_historical`: 30 m reference only. Current rows hold the pre-refinement `OSM ∪ JRC` union (`jrc_source = legacy_osm_union_jrc`), because the raw JRC polygons were never stored; outside `osm_lake` it equals the JRC extent
+  - `buffered_roi`: 100 m buffer around `core_lake`
+  - **Audit status:** all 28 lakes inspected on 10 m Sentinel-2 (4 years, RGB + NIR). The sub-metre Wayback pass is still open: run `src.data.audit_boundaries` and check Perumbakkam, Somangalam and Pullareddy first.
+  - `pilot_boundaries/` still holds the older 3-layer, unrefined polygons
 
 ### Local Only (gitignored — recreate via pipeline scripts)
 - `data/raw/pilot/` — **12/12 GeoTIFFs** (`3 × 4` yrs), `export_summary.csv`
@@ -130,11 +139,11 @@ Run full suite: `uv run --extra dev python -m pytest tests/ -v`
 ### 5 Held-Out Guntur-Belt `test` Lakes (92 candidates total)
 | `lake_id` | Name | Dist. from Guntur | Core Area | Locked Grid | `const.` | `weeds` | `seas.` | `no_chg.` | Total |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| `guntur_krosuru_cheruvu` | Krosuru Cheruvu (Palnadu, Guntur) | 41.7 km | 147.54 ha | `141×209` | 3 | 6 | 0 | 21 | **30** |
-| `guntur_pelluru_lake_ongole` | Pelluru Lake (Ongole) | 104.0 km | 124.52 ha | `119×208` | 0 | 6 | 1 | 17 | **24** |
-| `guntur_lakaram_lake` | Lakaram Lake (Khammam) *(pilot)* | 108.5 km | 32.23 ha | `132×110` | 0 | 6 | 4 | 0 | **10** |
-| `guntur_miryalaguda_lake` | Hydla Puram Lake (Miryalaguda, Nalgonda) | 111.2 km | 41.32 ha | `91×123` | 3 | 6 | 0 | 3 | **12** |
-| `guntur_pullareddy_cheruvu_suryapet` | Pullareddy Cheruvu (Suryapet) | 126.0 km | 55.14 ha | `156×140` | 10 | 6 | 0 | 0 | **16** |
+| `guntur_krosuru_cheruvu` | Krosuru Cheruvu (Palnadu, Guntur) | 41.7 km | 145.20 ha | `141×209` | 3 | 6 | 0 | 21 | **30** |
+| `guntur_pelluru_lake_ongole` | Pelluru Lake (Ongole) | 104.0 km | 101.02 ha | `119×208` | 0 | 6 | 1 | 17 | **24** |
+| `guntur_lakaram_lake` | Lakaram Lake (Khammam) *(pilot)* | 108.5 km | 28.28 ha | `132×110` | 0 | 6 | 4 | 0 | **10** |
+| `guntur_miryalaguda_lake` | Hydla Puram Lake (Miryalaguda, Nalgonda) | 111.2 km | 40.68 ha | `91×123` | 3 | 6 | 0 | 3 | **12** |
+| `guntur_pullareddy_cheruvu_suryapet` | Pullareddy Cheruvu (Suryapet) | 126.0 km | 45.13 ha | `156×140` | 10 | 6 | 0 | 0 | **16** |
 
 ---
 

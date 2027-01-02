@@ -54,7 +54,7 @@ Every script and pipeline module in this repository **must** enforce these four 
 - **Composite Strategy:** 60-day post-monsoon median composite per year (**Jan 15 – Mar 15**), masked using Cloud Score+ (`cs_cdf >= 0.60`), avoiding monsoon-shift and single-date cloud noise.
 - **Exported Sentinel-2 Bands:** `B2` (Blue), `B3` (Green), `B4` (Red), `B8` (NIR), `B8A` (Narrow NIR), `B11` (SWIR1), `B12` (SWIR2).
   - Supports NDWI `(B3-B8)/(B3+B8)`, NDVI `(B8-B4)/(B8+B4)`, NDBI `(B11-B8)/(B11+B8)` *and* keeps compatibility across SSL4EO-S12, Prithvi-EO, and Clay without re-exporting.
-- **Lake Boundaries:** Cross-reference `JRC/GSW1_4/GlobalSurfaceWater` (30 m) with OpenStreetMap water polygons (`osmnx`) / state WRD boundaries and apply a consistent **100 m shoreline buffer** to capture edge encroachment cleanly at 10 m resolution.
+- **Lake Boundaries:** `core_lake` starts from the smooth OpenStreetMap water polygon (`osmnx`) and is refined with a 10 m multi-year water consensus (Sentinel-2 NDWI + Dynamic World) from the locked GeoTIFFs. `JRC/GSW1_4/GlobalSurfaceWater` (30 m) is kept as a reference layer and as supporting evidence, never as geometry. A consistent **100 m shoreline buffer** captures edge encroachment cleanly at 10 m resolution.
 - **Patch Grid:** `64 × 64` pixels (`640 m × 640 m` at 10 m/pixel), non-overlapping or controlled stride per lake.
 - **Temporal Cutoffs:**
   - `Open Buildings 2.5D Temporal` covers **2016–2023** → auto-mining rules using Open Buildings target `t1 -> t2 -> t3` triplets inside 2018–2023 (e.g., `2019 -> 2021 -> 2023`).
